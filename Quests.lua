@@ -4,7 +4,8 @@ local _, ns = ...
 
 ns.Quests = {
     -- [quest id] = { item = the sealed crate it wants, name = that crate's name, confirmed = the item
-    -- id was read from a quest database (false: it follows the numbering of the others) }
+    -- id was read from a quest database (false: it follows the numbering of the others) }. The last
+    -- one is "Crate Return": a Notarized Shipping Container (a crate with a Forged Delivery Receipt).
     sealed = {
         [91899] = { item = 248765, name = "Sealed Apprentice Crate", confirmed = true },
         [91900] = { item = 248766, name = "Sealed Journeyman Crate", confirmed = true },
@@ -14,8 +15,9 @@ ns.Quests = {
         [91905] = { item = 248771, name = "Sealed Journeyman Crate", confirmed = true },
         [91906] = { item = 248772, name = "Sealed Expert Crate", confirmed = false },
         [91907] = { item = 248773, name = "Sealed Artisan Crate", confirmed = false },
+        [93862] = { item = 262917, name = "Notarized Shipping Container", confirmed = true },
     },
-    -- Craftsman's Writ quests (150, from AKForeverCrateCost's data of 2026-11-14)
+    -- Craftsman's Writ quests (150, from AKForeverCrateCost's data of 2026-11-18)
     writs = {
         [94004] = true, [94212] = true, [94213] = true, [94214] = true, [94215] = true, [94216] = true, [94217] = true, [94218] = true, [94219] = true, [94220] = true,
         [94221] = true, [94222] = true, [94223] = true, [94224] = true, [94225] = true, [94226] = true, [94227] = true, [94228] = true, [94229] = true, [94230] = true,

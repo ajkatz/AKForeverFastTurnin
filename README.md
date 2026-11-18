@@ -11,6 +11,8 @@ an addon cannot talk to an NPC for you.
 - **Sealed crates.** The eight "A Sealed Crate" quests at the intake NPC (Dokimi west of the Crossroads, or
   the Alliance's in Redridge Mountains). A crate's quest is only accepted when that crate is in your bags,
   so your quest log is never filled with crates you do not have.
+- **Notarized Shipping Containers** - an empty crate with a Forged Delivery Receipt on it - are handed to
+  Dokimi the same way ("Crate Return"). The Alliance's quest for it is not known yet.
 - **Craftsman's Writs.** Accepted when you open the writ, handed in when you talk to its customer.
 - **Any quest the game calls repeatable**, at any NPC.
 
@@ -29,6 +31,31 @@ Every other quest is left alone, every step of it.
   works).
 - `/akft escorts off` leaves every escort to you.
 
+## Talk
+
+- **The one thing to say is said for you.** Where an NPC's page has exactly one line, plain talk (the
+  speech bubble), and no quest to pick up or hand in, the line is said - page after page, the way
+  Velarok Windblade's story goes. A page with two lines, a quest, or nothing left to say is yours.
+- **A vendor's only line opens the shop** the same way (Kurvelk Shadowhoof's "What are you offering?").
+- **Nothing else.** A trainer's, banker's, innkeeper's or flight master's line, one that casts a spell or
+  plays a movie, and one that cannot be said right now are left alone.
+- **Never inside a dungeon or raid**, where one line can start a fight or an event.
+- Lines that lead round in a circle are each said once.
+- **"Are you sure you wish...?"** When the game answers a line this addon said with that question, it is
+  accepted too - what the dialog's Accept button does. Never one that costs gold.
+- **"Accept from now on".** A question after a line you clicked yourself stays yours, with a button of
+  that name under the dialog: press it and that question is accepted now and every time after, whoever
+  clicks the line. `/akft always` lists these, `/akft always clear` forgets them.
+- `/akft talk off` leaves what you say, and every such question, to you.
+
+## Buying for a currency
+
+- **"Are you sure you wish to exchange ... for the following item?"** - what a shop asks before it takes
+  Merchant's Favor or another currency - gets the same **"Accept from now on"** button. Press it for an item
+  (a Forged Delivery Receipt, say) and buying that item never asks again; every other item still does.
+- Never an item that also costs gold, and never the "this purchase is not refundable" question.
+- `/akft always` lists the items, `/akft always clear` forgets them. Shift held leaves the dialog to you.
+
 ## Where it stops
 
 - **Shift held** while you talk to the NPC: nothing is clicked.
@@ -44,12 +71,16 @@ Every other quest is left alone, every step of it.
 | `/akft` | whether it is on, and the commands |
 | `/akft off`, `/akft on` | switch it; kept between sessions |
 | `/akft escorts off`, `/akft escorts on` | starting and joining escorts; kept between sessions |
+| `/akft talk off`, `/akft talk on` | saying an NPC's one line; kept between sessions |
+| `/akft always`, `/akft always clear` | the "are you sure" questions accepted for you; forget them |
 | `/akft log` | what it did, what it left alone, and why |
 
 ## What is not known yet
 
 - Whether the game calls the sealed crate and writ quests repeatable. It does not have to: those are on a
   list of their own (`Quests.lua`).
+- Whether Forever draws every plain talk line with the old speech bubble (picture 132053). A line that is
+  left alone because of its picture is in `/akft log` with the picture's number.
 - The item numbers of the Expert and Artisan sealed crates follow the numbering of the others and are not
   confirmed; those crates are found by their English name as well.
 

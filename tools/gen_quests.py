@@ -32,6 +32,11 @@ SEALED = [
     (91905, 248771, "Sealed Journeyman Crate", True),
     (91906, 248772, "Sealed Expert Crate", False),
     (91907, 248773, "Sealed Artisan Crate", False),
+    # "Crate Return": an empty Waylaid Crate with a Forged Delivery Receipt on it is a Notarized Shipping
+    # Container, handed to Dokimi for 50 reputation. Quest 93862, started and ended by NPC 256386, wants
+    # item 262917: the installed QuestieDB (Forever), read 2026-11-18. The Alliance's quest is not in
+    # that database yet - there it is handed in for you only if the game calls it repeatable.
+    (93862, 262917, "Notarized Shipping Container", True),
 ]
 
 # Escorts: quests that begin the moment they are accepted - an NPC to walk with or to stand by - and
@@ -85,7 +90,8 @@ def main():
         "",
         "ns.Quests = {",
         "    -- [quest id] = { item = the sealed crate it wants, name = that crate's name, confirmed = the item",
-        "    -- id was read from a quest database (false: it follows the numbering of the others) }",
+        "    -- id was read from a quest database (false: it follows the numbering of the others) }. The last",
+        "    -- one is \"Crate Return\": a Notarized Shipping Container (a crate with a Forged Delivery Receipt).",
         "    sealed = {",
     ]
     for quest, item, name, confirmed in SEALED:

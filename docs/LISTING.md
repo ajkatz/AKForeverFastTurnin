@@ -12,6 +12,8 @@ Continue, no Complete Quest. One talk per crate - the game closes the NPC's wind
 - **Sealed crates.** The "A Sealed Crate" quests at the intake NPC (Dokimi west of the Crossroads, or the
   Alliance's in Redridge Mountains). A crate's quest is only accepted when that crate is in your bags, so
   your quest log is never filled with crates you do not have.
+- **Notarized Shipping Containers** (a crate with a Forged Delivery Receipt on it) are handed to Dokimi the
+  same way.
 - **Craftsman's Writs.** Accepted when you open the writ, handed in when you talk to its customer.
 - **Any quest the game calls repeatable**, at any NPC.
 - **Escorts are started for you.** Talk to an escort's NPC - Corporal Keeshan, the OOX robots, Willix,
@@ -19,6 +21,15 @@ Continue, no Complete Quest. One talk per crate - the game closes the NPC's wind
   the game's "would you like to as well?" is answered yes. Handing an escort in stays yours.
 - **Not in Razorfen Downs.** "Extinguishing the Idol" is never started and never joined for you: accepting
   it sets off the fight at the idol. "Jail Break!" in Blackrock Depths is not started for you either.
+- **An NPC's one line is said for you.** Where an NPC's page has exactly one thing to say, plain talk, and
+  no quest to pick up or hand in, the line is said - page after page, the way Velarok Windblade's story
+  goes. A vendor's only line opens the shop. Never inside a dungeon or raid, and never a trainer's,
+  banker's or flight master's line.
+- **"Are you sure you wish...?"** After a line it said, the question is accepted too (never one that costs
+  gold). After a line you clicked, a button under the dialog - "Accept from now on" - makes that question
+  accept itself from then on.
+- **Buying for a currency.** A shop's "Are you sure you wish to exchange ...?" has the same button: pressed
+  for an item, buying it never asks again. Never anything that also costs gold.
 
 Every other quest is left alone, every step of it.
 
@@ -32,6 +43,8 @@ anything that is not complete yet.
 - `/akft` - whether it is on, and the commands
 - `/akft off`, `/akft on` - switch it; kept between sessions
 - `/akft escorts off`, `/akft escorts on` - starting and joining escorts
+- `/akft talk off`, `/akft talk on` - saying an NPC's one line
+- `/akft always`, `/akft always clear` - the "are you sure" questions accepted for you
 - `/akft log` - what it did, what it left alone, and why
 
 ## Community

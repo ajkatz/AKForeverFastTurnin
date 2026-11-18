@@ -13,6 +13,15 @@
 -- The quests of Quests.never are never started and never joined ("make sure this does not work for the
 -- escort quest inside of RFD"). '/akft escorts off' leaves all of them to you.
 --
+-- TALK (the user, 2026-11-17: "should click through quest dialog like velarok"): where an NPC's page has
+-- exactly one thing to say, plain talk, and no quest to pick up or hand in, the line is said for you -
+-- page after page, as Velarok Windblade's story goes. Never inside a dungeon or raid, where one line can
+-- start a fight. '/akft talk off' leaves what you say to you. A line the game answers with "Are you
+-- sure you wish...?" is confirmed when this addon said the line; one you clicked yourself gets a button
+-- under the dialog, "Accept from now on" (see the section of that name below). A vendor's only line
+-- opens the shop the same way, and the shop's "Are you sure you wish to exchange...?" has the button too:
+-- an item it was pressed for is bought without the question from then on.
+--
 -- HOW: nothing is remembered about "where we are". Each window the game opens is looked at on its own
 -- and gets the one click a person would make there:
 --     the NPC's list (GOSSIP_SHOW / the older QUEST_GREETING)  -> open a quest that is ready to hand
@@ -258,13 +267,374 @@ local function gossipRows(list)
     return rows
 end
 
+------------------------------------------------------------------------
+-- The one thing to say
+------------------------------------------------------------------------
+local TALK_ICON = 132053 -- Interface\GossipFrame\GossipGossipIcon: the speech bubble of plain talk
+-- Interface\GossipFrame\VendorGossipIcon: a vendor's line opens the shop (the user, 2026-11-17, of Kurvelk
+-- Shadowhoof's "What are you offering?": chosen, any NPC whose only line is a vendor's). Seen in his log
+-- that day: 132060 on Kurvelk, 132050 on a banker, 132057 on a flight master - Forever keeps the old icons.
+local VENDOR_ICON = 132060
+local spoken = {}        -- [line] = when it was said: lines that lead round in a circle are said once
+local asked              -- the line said last, should the game want it confirmed: { id, who, at }
+
+-- the name of the NPC talked to
+function ns.NpcName()
+    local who = ask(UnitName, "npc")
+    if secret(who) or type(who) ~= "string" or who == "" then
+        return "The NPC"
+    end
+    return who
+end
+
+function ns.TalkOn()
+    return db().talk ~= false
+end
+
+-- Is a quest waiting on this page - one to pick up, or one ready to hand in? nil where the game does
+-- not let the lists be read. (A quest of yours that is not finished is not waiting: often the line is
+-- the very thing it asks for.)
+local function waiting(active, available)
+    if secret(active) or secret(available) or type(active) ~= "table" or type(available) ~= "table" then
+        return nil
+    end
+    if #available > 0 then
+        return true
+    end
+    for _, info in ipairs(active) do
+        if type(info) ~= "table" or secret(info.isComplete) or info.isComplete then
+            return true
+        end
+    end
+    return false
+end
+
+local SEEN = { "name", "icon", "overrideIconID", "status", "flags", "spellID", "orderIndex", "selectOptionWhenOnlyOption" }
+
+-- Why this line is not said for you: nil when it is plain talk that is free to say, "" when there is
+-- nothing worth a line in the log (the game keeps it secret, or picks the line itself).
+local function unsayable(option)
+    for _, key in ipairs(SEEN) do
+        if secret(option[key]) then
+            return ""
+        end
+    end
+    if type(option.name) ~= "string" or option.name == "" or option.selectOptionWhenOnlyOption == true then
+        return ""
+    end
+    local enum = type(Enum) == "table" and Enum or {}
+    local available = type(enum.GossipOptionStatus) == "table" and enum.GossipOptionStatus.Available or 0
+    if option.status ~= available then
+        return "it cannot be said right now"
+    end
+    local icon = option.overrideIconID or option.icon
+    if icon ~= TALK_ICON and icon ~= VENDOR_ICON then
+        return "not plain talk (icon " .. tostring(icon) .. ")" -- a trainer's, a banker's, a flight master's...
+    end
+    if option.spellID ~= nil then
+        return "it casts a spell"
+    end
+    local movie = type(enum.GossipOptionRecFlags) == "table" and ns.Plain(enum.GossipOptionRecFlags.PlayMovieLabelPrepend)
+    if movie and type(option.flags) == "number" and math.floor(option.flags / movie) % 2 == 1 then
+        return "it plays a movie"
+    end
+    return nil
+end
+
+-- An NPC's page with exactly one thing to say and no quest waiting (the user, 2026-11-17: "should click
+-- through quest dialog like velarok" - Velarok Windblade's story, a page per line): the line is said,
+-- page after page, until a page has more than one line, a quest, or nothing. Never inside a dungeon or
+-- raid (his choice: there one line often starts a fight or an event).
+local function talk(gossip, active, available)
+    if not ns.TalkOn() or type(gossip.SelectOptionByIndex) ~= "function" then
+        return
+    end
+    local options = ask(gossip.GetOptions)
+    if secret(options) or type(options) ~= "table" or #options ~= 1 or type(options[1]) ~= "table" then
+        return
+    end
+    if waiting(active, available) ~= false then
+        return
+    end
+    local option = options[1]
+    local why = unsayable(option)
+    if why == "" then
+        return
+    end
+    local who = ns.NpcName()
+    local line = "\"" .. option.name .. "\""
+    if why then
+        ns.Log(who .. ": " .. line .. " left alone - " .. why)
+        return
+    end
+    local inside = ask(IsInInstance)
+    if secret(inside) or inside ~= false then -- (only a plain "no" counts as outside)
+        if not secret(inside) and inside == true then
+            ns.Log(who .. ": " .. line .. " left alone - inside a dungeon or raid one line can start a fight")
+        end
+        return
+    end
+    local key = tostring(ns.Plain(option.gossipOptionID) or option.name)
+    local now = ask(GetTime) or 0
+    for said, at in pairs(spoken) do
+        if now - at >= STALL_SECONDS then
+            spoken[said] = nil
+        end
+    end
+    if spoken[key] then
+        return
+    end
+    spoken[key] = now -- (before the call: the next page may arrive before it returns)
+    local id = ns.Plain(option.gossipOptionID)
+    asked = id and { id = id, who = who, at = now } or nil -- should the game want this line confirmed
+    ns.Log(who .. ": said " .. line)
+    -- what the line's own button calls in Blizzard's window (GossipOptionButtonMixin:OnClick)
+    gossip.SelectOptionByIndex(type(option.orderIndex) == "number" and option.orderIndex or 0)
+end
+
+------------------------------------------------------------------------
+-- "Are you sure you wish...?"
+------------------------------------------------------------------------
+-- Some lines are answered by the game with a question (GOSSIP_CONFIRM: the line's number, the words, a
+-- price) and Blizzard's dialog with Accept and Cancel. The user, 2026-11-17: "auto accept the 'are you
+-- sure you wish...' dialog on mobs like kurvelk shadowhoof" - chosen: only after a line this addon said
+-- itself; then "maybe add an 'auto accept from now on' option for those": a question left to you gets a
+-- button of ours under the dialog, and one pressed there is accepted from then on, whoever clicked the
+-- line. Never one that costs gold; Shift and '/akft talk off' leave every one of them to you.
+-- Accepting is what the dialog's own Accept button calls: C_GossipInfo.SelectOption(id, "", true).
+local offer  -- the question on screen that is left to you: { dialog = Blizzard's dialog, press = what the button does }
+local button -- "Accept from now on"
+local under  -- Blizzard's dialog the button hangs under now
+
+-- That dialog of Blizzard's while it is on screen; nil: it is not; false: this client cannot say
+local function visible(name)
+    if type(StaticPopup_FindVisible) ~= "function" then
+        return false
+    end
+    return ask(StaticPopup_FindVisible, name)
+end
+
+function ns.HideOffer()
+    offer = nil
+    if button then
+        button:Hide()
+    end
+end
+
+local function confirm(id, who, words, how)
+    ns.Log(who .. ": confirmed \"" .. words .. "\"" .. how)
+    C_GossipInfo.SelectOption(id, "", true)
+    -- the question is answered: Blizzard's dialog can go - now, and once more a moment later, in case its
+    -- own handler shows the dialog after ours ran (unless by then a new question is waiting for you)
+    ask(StaticPopup_Hide, "GOSSIP_CONFIRM")
+    if type(C_Timer) == "table" then
+        ask(C_Timer.After, 0, function()
+            if not offer then
+                ask(StaticPopup_Hide, "GOSSIP_CONFIRM")
+            end
+        end)
+    end
+end
+
+local ALWAYS_HELP = GOLD .. "/akft always" .. R .. " lists these, " .. GOLD .. "/akft always clear" .. R .. " forgets them."
+
+-- the list a choice "from now on" is kept in (db.always: questions, db.buys: purchases)
+local function kept(name)
+    local saved = db()
+    if type(saved[name]) ~= "table" then
+        saved[name] = {}
+    end
+    return saved[name]
+end
+
+-- the button pressed: what is asked is accepted now, and for you from now on
+function ns.AcceptAlways()
+    local question = offer
+    ns.HideOffer()
+    if question then
+        question.press()
+    end
+end
+
+local function showOffer()
+    if not button then
+        if type(CreateFrame) ~= "function" then
+            return
+        end
+        button = CreateFrame("Button", "AKForeverFastTurninAlways", UIParent, "UIPanelButtonTemplate")
+        button:SetSize(190, 22)
+        button:SetFrameStrata("DIALOG")
+        button:SetText("Accept from now on")
+        button:SetScript("OnClick", function()
+            ns.AcceptAlways()
+        end)
+        -- (runs only while the button shows) it follows Blizzard's dialog and goes when the dialog goes
+        button:SetScript("OnUpdate", function(self)
+            local shown = nil
+            if offer then
+                shown = visible(offer.dialog) -- (false: this client cannot say - the button stays)
+            end
+            if shown == nil then
+                ns.HideOffer()
+            elseif shown and under ~= shown then
+                under = shown
+                self:ClearAllPoints()
+                self:SetPoint("TOP", shown, "BOTTOM", 0, -2)
+            end
+        end)
+    end
+    under = nil
+    button:ClearAllPoints()
+    button:SetPoint("TOP", UIParent, "TOP", 0, -250) -- until the dialog is found
+    button:Show()
+end
+
+function ns.OnTalkConfirm(gossipID, text, cost)
+    ns.HideOffer() -- a new question: what was offered for the last one is over
+    local gossip = type(C_GossipInfo) == "table" and C_GossipInfo or nil
+    if handsOff() or not ns.TalkOn() or not gossip or type(gossip.SelectOption) ~= "function" then
+        return
+    end
+    local id = ns.Plain(gossipID)
+    if not id or secret(cost) or type(cost) ~= "number" then
+        return -- which line, or what it costs, is not told
+    end
+    local now = ask(GetTime) or 0
+    local own = asked ~= nil and asked.id == id and now - asked.at < STALL_SECONDS
+    local who = own and asked.who or ns.NpcName()
+    local words = (secret(text) or type(text) ~= "string" or text == "") and "?" or text
+    local always = type(db().always) == "table" and db().always[id] ~= nil
+    if own then
+        asked = nil -- (one answer a line)
+    end
+    if cost > 0 then
+        if own or always then
+            ns.Log(who .. ": \"" .. words .. "\" left alone - it costs gold")
+        end
+        return
+    end
+    if own then
+        confirm(id, who, words, "")
+    elseif always then
+        confirm(id, who, words, " - as you chose, from now on")
+    else
+        offer = { dialog = "GOSSIP_CONFIRM", press = function()
+            kept("always")[id] = { who = who, text = words, at = ask(date, "%Y-%m-%d") or "" }
+            print(PREFIX .. who .. ": \"" .. words .. "\" is accepted for you from now on. " .. ALWAYS_HELP)
+            confirm(id, who, words, " - and from now on")
+        end }
+        showOffer()
+    end
+end
+
+------------------------------------------------------------------------
+-- The shop: "Are you sure you wish to exchange ... for the following item?"
+------------------------------------------------------------------------
+-- What Blizzard's merchant window asks before something is bought for a currency (CONFIRM_PURCHASE_TOKEN_
+-- ITEM - at Kurvelk Shadowhoof every Forged Delivery Receipt for 15 Merchant's Favor). The user,
+-- 2026-11-17: confirmed "Per item, by button": the dialog gets the "Accept from now on" button; an item it
+-- was pressed for is bought from then on as the dialog comes up, every other item still asks.
+-- The game has no event for this dialog, so Blizzard's own function that raises it is followed with
+-- hooksecurefunc (it runs after theirs and leaves theirs untouched). Buying is what the dialog's Yes
+-- calls: BuyMerchantItem(MerchantFrame.itemIndex, MerchantFrame.count).
+-- Never: an item that also costs gold, the "this purchase is not refundable" dialog, Shift held, or when
+-- the client cannot say that the dialog is up (Blizzard buys many things without asking - buying again
+-- would buy twice).
+local BUY_DIALOG = "CONFIRM_PURCHASE_TOKEN_ITEM"
+
+-- item id and name of what the merchant has at that place, or nil
+local function ware(index)
+    local link = ask(GetMerchantItemLink, index)
+    if secret(link) or type(link) ~= "string" then
+        return nil
+    end
+    local id = tonumber(string.match(link, "item:(%d+)"))
+    if not id then
+        return nil
+    end
+    return id, string.match(link, "%[(.-)%]") or ("item " .. id)
+end
+
+-- the gold that place asks on top of its currency; nil where the client does not say
+local function goldAt(index)
+    local info = type(C_MerchantFrame) == "table" and ask(C_MerchantFrame.GetItemInfo, index) or nil
+    local price
+    if type(info) == "table" then
+        price = info.price
+    else
+        local _, _, old = ask(GetMerchantItemInfo, index)
+        price = old
+    end
+    if secret(price) or type(price) ~= "number" then
+        return nil
+    end
+    return price
+end
+
+local function buy(index, count, item, name, who, how)
+    if ware(index) ~= item or type(BuyMerchantItem) ~= "function" then
+        return false -- that place holds something else by now
+    end
+    ns.Log(who .. ": bought " .. tostring(count or 1) .. " x " .. name .. how)
+    BuyMerchantItem(index, count)
+    ask(StaticPopup_Hide, BUY_DIALOG)
+    return true
+end
+
+-- Blizzard's function has run: it bought, or it asked. Only when its question is on screen is there
+-- anything to do.
+function ns.OnPurchaseAsk()
+    ns.HideOffer()
+    if handsOff() or not visible(BUY_DIALOG) then
+        return
+    end
+    local shopFrame = type(MerchantFrame) == "table" and MerchantFrame or nil
+    local index = shopFrame and ns.Plain(shopFrame.itemIndex)
+    local count = shopFrame and shopFrame.count
+    if not index or secret(count) or (count ~= nil and type(count) ~= "number") then
+        return
+    end
+    local item, name = ware(index)
+    if not item or goldAt(index) ~= 0 then
+        return -- not readable, or gold to pay as well: yours
+    end
+    local who = ns.NpcName()
+    if type(db().buys) == "table" and db().buys[item] ~= nil then
+        buy(index, count, item, name, who, " - as you chose, from now on")
+        return
+    end
+    offer = { dialog = BUY_DIALOG, press = function()
+        if ware(index) ~= item then
+            return
+        end
+        kept("buys")[item] = { name = name, at = ask(date, "%Y-%m-%d") or "" }
+        print(PREFIX .. "buying " .. name .. " is confirmed for you from now on. " .. ALWAYS_HELP)
+        buy(index, count, item, name, who, " - and from now on")
+    end }
+    showOffer()
+end
+
+local hooked = false
+
+-- follows Blizzard's purchase function, once; asked again when a shop opens, should it not be there yet
+local function followShop()
+    if hooked or type(hooksecurefunc) ~= "function" or type(MerchantFrame_ConfirmExtendedItemCost) ~= "function" then
+        return
+    end
+    hooked = pcall(hooksecurefunc, "MerchantFrame_ConfirmExtendedItemCost", function()
+        pcall(ns.OnPurchaseAsk)
+    end)
+end
+
 function ns.OnGossip()
     local gossip = type(C_GossipInfo) == "table" and C_GossipInfo or nil
     if handsOff() or not gossip then
         return
     end
-    fromList(gossipRows(ask(gossip.GetActiveQuests)), gossipRows(ask(gossip.GetAvailableQuests)),
-        gossip.SelectActiveQuest, gossip.SelectAvailableQuest)
+    local active, available = ask(gossip.GetActiveQuests), ask(gossip.GetAvailableQuests)
+    if not fromList(gossipRows(active), gossipRows(available), gossip.SelectActiveQuest, gossip.SelectAvailableQuest) then
+        talk(gossip, active, available)
+    end
 end
 
 -- The older window of an NPC that has quests and nothing else to say: the same list, asked for row by row.
@@ -404,7 +774,15 @@ end
 -- Events and the slash command
 ------------------------------------------------------------------------
 local HANDLERS = {
-    GOSSIP_SHOW = ns.OnGossip,
+    GOSSIP_SHOW = function()
+        ns.HideOffer() -- a new page: the question of the last one is over
+        ns.OnGossip()
+    end,
+    GOSSIP_CONFIRM = ns.OnTalkConfirm, -- (the line's number, the question, its price)
+    GOSSIP_CONFIRM_CANCEL = ns.HideOffer,
+    GOSSIP_CLOSED = ns.HideOffer,
+    MERCHANT_SHOW = followShop,
+    MERCHANT_CLOSED = ns.HideOffer,
     QUEST_GREETING = ns.OnGreeting,
     QUEST_DETAIL = ns.OnDetail,
     QUEST_PROGRESS = ns.OnProgress,
@@ -426,6 +804,7 @@ frame:SetScript("OnEvent", function(_, event, arg, ...)
             if type(AKForeverFastTurninDB.log) ~= "table" then
                 AKForeverFastTurninDB.log = {}
             end
+            followShop()
         end
         return
     end
@@ -438,11 +817,14 @@ local function status()
             .. "Hold Shift while you talk to an NPC to do it yourself.")
         print(PREFIX .. "escorts: " .. (ns.EscortsOn() and "on - an escort is started when you talk to its NPC, and joined when "
             .. "someone in your party starts one" or "off - starting and joining an escort is yours") .. ".")
+        print(PREFIX .. "talk: " .. (ns.TalkOn() and "on - where an NPC has one plain thing to say and no quest waiting, it is "
+            .. "said for you, page after page (never inside a dungeon or raid)" or "off - what you say to an NPC is yours") .. ".")
     else
         print(PREFIX .. "off - every quest window is yours.")
     end
     print(PREFIX .. GOLD .. "/akft on" .. R .. ", " .. GOLD .. "/akft off" .. R .. ", " .. GOLD .. "/akft escorts on" .. R
-        .. ", " .. GOLD .. "/akft escorts off" .. R .. ", " .. GOLD .. "/akft log" .. R
+        .. ", " .. GOLD .. "/akft escorts off" .. R .. ", " .. GOLD .. "/akft talk on" .. R .. ", " .. GOLD .. "/akft talk off" .. R
+        .. ", " .. GOLD .. "/akft always" .. R .. " (the \"are you sure\" questions accepted for you), " .. GOLD .. "/akft log" .. R
         .. " (what it did, what it left alone and why).")
 end
 
@@ -471,6 +853,42 @@ local function slash(text)
         end
         print(PREFIX .. "escorts: " .. (ns.EscortsOn() and "on" or "off") .. ". " .. GOLD .. "/akft escorts on" .. R .. " or "
             .. GOLD .. "off" .. R .. ".")
+    elseif word == "talk" then
+        if value == "on" or value == "off" then
+            db().talk = value == "on"
+        end
+        print(PREFIX .. "talk: " .. (ns.TalkOn() and "on" or "off") .. ". " .. GOLD .. "/akft talk on" .. R .. " or "
+            .. GOLD .. "off" .. R .. ".")
+    elseif word == "always" then
+        local saved = db()
+        if value == "clear" then
+            saved.always, saved.buys = {}, {}
+            print(PREFIX .. "forgotten: every \"are you sure\" question and every purchase is yours to answer again.")
+            return
+        end
+        local any = false
+        local function head()
+            if not any then
+                print(PREFIX .. "accepted for you from now on (" .. GOLD .. "/akft always clear" .. R .. " forgets them):")
+            end
+            any = true
+        end
+        for _, question in pairs(type(saved.always) == "table" and saved.always or {}) do
+            if type(question) == "table" then
+                head()
+                print(PREFIX .. "  " .. tostring(question.who) .. ": \"" .. tostring(question.text) .. "\"")
+            end
+        end
+        for _, bought in pairs(type(saved.buys) == "table" and saved.buys or {}) do
+            if type(bought) == "table" then
+                head()
+                print(PREFIX .. "  buying " .. tostring(bought.name))
+            end
+        end
+        if not any then
+            print(PREFIX .. "no question is accepted for you yet. When an NPC or a shop asks \"are you sure\", the button under the "
+                .. "dialog, \"Accept from now on\", adds it.")
+        end
     elseif word == "log" then
         showLog()
     else
