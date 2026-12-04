@@ -1,7 +1,30 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0
 
+*New in this release and not yet checked in the game: everything below except the Notarized Shipping
+Container hand-in. `/akft log` says what was done or left alone, and why.*
+
+- **Grark Lorkrub is left alone.** "Precarious Predicament" was started for you the moment he offered it,
+  which set him walking before the rest of the party had handed in "Grark Lorkrub". It is no longer
+  started or joined for you, and his hand-in is never made for you.
+- **Repeatable quests are recognised.** The game does not say "repeatable" where this addon looked for it:
+  "Feathers for Nafien" and its like were left alone. Now a quest counts when the game draws its blue mark
+  for it - a daily or weekly frequency, or the kind "recurring" - in the NPC's list or in the quest's own
+  window. That takes in daily and weekly quests.
+- **"More Unstable Magic" is handed in** - five Motes of Unstable Magic a time, at Nuara Tremorhoof and at
+  Archmage Celindra, for as long as the motes last. With fewer than five the quest is not opened.
+- **More reputation hand-ins of that kind**, each handed in for as long as its things last and not opened
+  one short: Feathers for Grazle / Nafien, Beads for Salfa, Legashi Horns, Blackmaw Pouches, More Al'Aketh
+  Ears, Minion's / Invader's / Corruptor's Scourgestones, Morrowgrain to Darnassus / Thunder Bluff, Water
+  Pouch Bounty, Troll Necklace Bounty, Syndicate Emblems, Encrypted Twilight Texts (ten a time, at Bor
+  Wildmane). Not among them, on purpose: hand-ins of things that are also spent at a vendor (Beads for
+  Brerufa, Economic Warfare, Marks of Honor) or used elsewhere (Additional Runecloth, Darkmoon Faire
+  goods).
+- **A repeatable hand-in you do not have the things for is opened once**, then left in the list until
+  your bags change: the NPC's other quests are not hidden behind its window.
+- `/akft log`: a quest whose window opened without a list is in the log too, and the saved file keeps what
+  the game said about each quest that was left alone.
 - **An NPC's one line is said for you.** Where an NPC's page has exactly one thing to say, plain talk,
   and no quest to pick up or hand in, the line is said - page after page, the way Velarok Windblade's
   story goes. Never inside a dungeon or raid, where one line can start a fight. A trainer's, banker's or

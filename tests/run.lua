@@ -57,6 +57,9 @@ local function client(opts)
     env.IsShiftKeyDown = function() return env.shift end
     env.C_Item = { GetItemCount = function(what) return env.items[what] or 0 end }
     env.C_QuestLog = { IsRepeatableQuest = function(id) return env.repeatable[id] == true end }
+    -- the kind the game gives a quest (5 = Recurring: Blizzard's own windows draw the blue mark for it)
+    env.kinds = opts.kinds or {}
+    env.C_QuestInfoSystem = { GetQuestClassification = function(id) return env.kinds[id] or 7 end }
 
     -- the NPC's list (the gossip window), the older greeting window, and the open quest window
     env.gossip = { active = {}, available = {}, options = {} } -- options: the things to say (talker below)
@@ -65,7 +68,9 @@ local function client(opts)
     env.instance = false -- inside a dungeon or raid?
     env.IsInInstance = function() return env.instance, env.instance and "party" or "none" end
     env.Enum = { GossipOptionStatus = { Available = 0, Unavailable = 1, Locked = 2, AlreadyComplete = 3 },
-        GossipOptionRecFlags = { QuestLabelPrepend = 1, PlayMovieLabelPrepend = 2 } }
+        GossipOptionRecFlags = { QuestLabelPrepend = 1, PlayMovieLabelPrepend = 2 },
+        QuestFrequency = { Default = 0, Daily = 1, Weekly = 2, ResetByScheduler = 3 },
+        QuestClassification = { Important = 0, Legendary = 1, Recurring = 5, Normal = 7 } }
     env.greeting = { active = {}, available = {} }
     env.quest = nil -- { id, title, completable, choices, money, autoAccept }
     env.npc = {}    -- what the "server" does when a call is made (see dokimi below)
@@ -134,8 +139,10 @@ local function client(opts)
     env.GetAvailableTitle = function(i) return env.greeting.available[i].title end
     env.GetAvailableQuestInfo = function(i)
         local quest = env.greeting.available[i]
-        return false, 0, quest.repeatable, false, quest.questID
+        return false, quest.frequency or 0, quest.repeatable, false, quest.questID
     end
+    env.QuestIsDaily = function() return env.quest and env.quest.daily or false end
+    env.QuestIsWeekly = function() return env.quest and env.quest.weekly or false end
     env.SelectActiveQuest = function(i) call("greeting.SelectActiveQuest", i) end
     env.SelectAvailableQuest = function(i) call("greeting.SelectAvailableQuest", i) end
 
@@ -424,6 +431,223 @@ scenario("any repeatable quest at any NPC: the list's own flag or the quest log'
     equal(table.concat(env.calls, ", "), "AcceptQuest, CompleteQuest, GetQuestReward 0")
 end)
 
+-- An NPC with a hand-in that comes again and is never in the quest log: picked from the list, the game
+-- asks "do you have it?" at once, takes `need` of the item and offers the quest again. row = what the
+-- list says about the quest (repeatable, frequency).
+local function collector(env, id, title, item, need, row)
+    env.handed = 0
+    local function show()
+        env.quest = nil
+        env.gossip.active = {}
+        env.gossip.available = { { questID = id, title = title, repeatable = row and row.repeatable,
+            frequency = row and row.frequency or 0 } }
+        env.fire("GOSSIP_SHOW")
+    end
+    env.npc.selectAvailable = function()
+        env.quest = { id = id, title = title, completable = (env.items[item] or 0) >= need }
+        env.fire("QUEST_PROGRESS")
+    end
+    env.npc.complete = function()
+        env.quest.choices = 0
+        env.fire("QUEST_COMPLETE")
+    end
+    env.npc.reward = function()
+        env.items[item] = env.items[item] - need
+        env.handed = env.handed + 1
+        show()
+    end
+    env.talk = show
+end
+
+local function lastLog(env)
+    local log = env.AKForeverFastTurninDB.log
+    return log[#log] or {}
+end
+
+scenario("Nuara Tremorhoof's \"More Unstable Magic\" (the user: \"akfast turnin isn't working for naura tremorhoof more unstable magic quest\"): five Motes of Unstable Magic a time are handed in for as long as they last, whatever the game says about the quest - and with fewer than five the quest is not opened", function()
+    local MORE, MOTE = 98476, 274964
+    local env = start({ items = { [MOTE] = 12 } })
+    env.npcName = "Nuara Tremorhoof"
+    collector(env, MORE, "More Unstable Magic", MOTE, 5) -- (the list calls it neither repeatable nor daily)
+    env.talk()
+    equal(env.handed, 2, "twice five")
+    equal(env.items[MOTE], 2, "two left: not enough for a third")
+    equal(table.concat(env.calls, ", "),
+        "gossip.SelectAvailableQuest 98476, CompleteQuest, GetQuestReward 0, gossip.SelectAvailableQuest 98476, CompleteQuest, GetQuestReward 0",
+        "exactly the clicks a person makes")
+    equal(env.ns.Holding(MORE), false, "two motes are not five")
+
+    -- the Alliance's, at Archmage Celindra
+    env = start({ items = { [MOTE] = 5 } })
+    collector(env, 96602, "More Unstable Magic", MOTE, 5)
+    env.talk()
+    equal(env.handed, 1)
+
+    -- opened by hand with too few: the buttons are the player's, and the log says what is missing
+    env = start({ items = { [MOTE] = 4 } })
+    env.quest = { id = MORE, title = "More Unstable Magic" }
+    env.fire("QUEST_DETAIL")
+    equal(#env.calls, 0)
+    equal(lastLog(env).text, "More Unstable Magic (98476): left alone - 5 x Mote of Unstable Magic are not in your bags")
+end)
+
+-- The other hand-ins of the same kind (the user, after the motes: "can you scour for more?"): a thing
+-- brought to one NPC for reputation, again and again. { quest, its name, the item, its name, how many }
+local HANDINS = {
+    { 8466, "Feathers for Grazle", 21377, "Deadwood Headdress Feather", 5 },
+    { 8467, "Feathers for Nafien", 21377, "Deadwood Headdress Feather", 5 },
+    { 8469, "Beads for Salfa", 21383, "Winterfall Spirit Beads", 5 },
+    { 86747, "Legashi Horns", 235256, "Severed Legashi Horn", 5 },
+    { 96246, "Blackmaw Pouches", 273050, "Blackmaw Pouch", 5 },
+    { 93459, "More Al'Aketh Ears", 258771, "Al'Aketh Cultist's Ear", 5 },
+    { 5402, "Minion's Scourgestones", 12840, "Minion's Scourgestone", 20 },
+    { 5408, "Minion's Scourgestones", 12840, "Minion's Scourgestone", 20 },
+    { 5510, "Minion's Scourgestones", 12840, "Minion's Scourgestone", 20 },
+    { 5403, "Invader's Scourgestones", 12841, "Invader's Scourgestone", 10 },
+    { 5407, "Invader's Scourgestones", 12841, "Invader's Scourgestone", 10 },
+    { 5509, "Invader's Scourgestones", 12841, "Invader's Scourgestone", 10 },
+    { 5404, "Corruptor's Scourgestones", 12843, "Corruptor's Scourgestone", 1 },
+    { 5406, "Corruptor's Scourgestones", 12843, "Corruptor's Scourgestone", 1 },
+    { 5508, "Corruptor's Scourgestones", 12843, "Corruptor's Scourgestone", 1 },
+    { 3803, "Morrowgrain to Darnassus", 11040, "Morrowgrain", 10 },
+    { 3804, "Morrowgrain to Thunder Bluff", 11040, "Morrowgrain", 10 },
+    { 1878, "Water Pouch Bounty", 8483, "Wastewander Water Pouch", 5 },
+    { 2881, "Troll Necklace Bounty", 9259, "Troll Tribal Necklace", 5 },
+    { 6701, "Syndicate Emblems", 17124, "Syndicate Emblem", 1 },
+    -- (the user, 2026-12-03: "Add Twilight Texts")
+    { 8319, "Encrypted Twilight Texts", 20404, "Encrypted Twilight Text", 10 },
+}
+
+scenario("the other reputation hand-ins of the same kind (the user: \"can you scour for more?\") - Timbermaw feathers and beads, Ekkal's horns and pouches, Al'Aketh ears, Scourgestones, Morrowgrain, water pouches, troll necklaces, Syndicate emblems, Twilight texts: each is handed in as often as its things last, whatever the game says about the quest, and not opened one short", function()
+    for _, row in ipairs(HANDINS) do
+        local id, title, item, thing, need = row[1], row[2], row[3], row[4], row[5]
+        local what = title .. " (" .. id .. ")"
+
+        -- twice what it asks, and one more: two hand-ins, one left over
+        local env = start({ items = { [item] = 2 * need + (need > 1 and 1 or 0) } })
+        collector(env, id, title, item, need) -- (the list calls it neither repeatable nor daily)
+        env.talk()
+        equal(env.handed, 2, what .. ": handed in twice")
+        equal(env.ns.Holding(id), false, what .. ": what is left is not enough")
+
+        -- one short: the list is left as it is
+        env = start({ items = { [item] = need - 1 } })
+        collector(env, id, title, item, need)
+        env.talk()
+        equal(env.handed, 0, what .. ": one short")
+        equal(#env.calls, 0, what .. ": one short, nothing clicked")
+
+        -- opened by hand one short: the log names the thing
+        env.quest = { id = id, title = title }
+        env.fire("QUEST_DETAIL")
+        equal(#env.calls, 0)
+        equal(lastLog(env).text, what .. ": left alone - " .. (need == 1 and (thing .. " is") or (need .. " x " .. thing .. " are"))
+            .. " not in your bags")
+    end
+
+    -- two that are NOT on the list, on purpose: things that are also spent at a vendor
+    local env = start({ items = { [263439] = 8, [254432] = 5 } })
+    equal(env.ns.Holding(93925), nil, "Beads for Brerufa: Deadwood Tribal Beads also buy things")
+    equal(env.ns.Wanted(93925), false)
+    equal(env.ns.Wanted(92811), false, "Economic Warfare: Carved Centaur Totems also buy things, and it costs reputation")
+    equal(env.ns.Wanted(92812), false)
+    equal(env.ns.Wanted(8324), false, "Still Believing: the same texts at Hermit Ortell, for no reputation - only if the game calls it repeatable")
+    equal(env.ns.Holding(8324), nil)
+end)
+
+scenario("a quest the game draws its blue mark for is repeatable (\"Feathers for Nafien\" was left alone as \"not repeatable\" in the user's log) - here one that is on no list, \"Still Believing\": a daily or weekly frequency on the list's row, the kind \"recurring\", or the open window's own word", function()
+    local TEXTS, TEXT = 8324, 20404 -- (on no list, on purpose: see tools/gen_quests.py)
+    -- the row's frequency, in the NPC's list
+    for _, frequency in ipairs({ 1, 2, 3 }) do
+        local env = start({ items = { [TEXT] = 10 } })
+        collector(env, TEXTS, "Still Believing", TEXT, 10, { repeatable = false, frequency = frequency })
+        env.talk()
+        equal(env.handed, 1, "frequency " .. frequency)
+    end
+    -- the kind the game gives the quest (what Blizzard's own list goes by)
+    local env = start({ items = { [TEXT] = 10 }, kinds = { [TEXTS] = 5 } })
+    collector(env, TEXTS, "Still Believing", TEXT, 10)
+    env.talk()
+    equal(env.handed, 1, "the kind 'recurring'")
+    -- the older greeting window's row
+    env = start()
+    env.greeting.available = {
+        { questID = 7000, title = "A proper quest", frequency = 0 },
+        { questID = TEXTS, title = "Still Believing", frequency = 1 },
+    }
+    env.fire("QUEST_GREETING")
+    equal(table.concat(env.calls, ", "), "greeting.SelectAvailableQuest 2")
+    -- an NPC with nothing else to offer opens the quest at once, without a list: the window's own word
+    env = start()
+    env.quest = { id = TEXTS, title = "Still Believing", completable = true, choices = 0, daily = true }
+    env.fire("QUEST_PROGRESS"); env.fire("QUEST_COMPLETE")
+    equal(table.concat(env.calls, ", "), "CompleteQuest, GetQuestReward 0")
+    env = start()
+    env.quest = { id = TEXTS, title = "Still Believing", completable = true, choices = 0, weekly = true }
+    env.fire("QUEST_PROGRESS")
+    equal(table.concat(env.calls, ", "), "CompleteQuest")
+
+    -- none of it: an ordinary quest, left alone - and a client without these words loads and leaves it alone too
+    env = start({ items = { [TEXT] = 10 } })
+    collector(env, TEXTS, "Still Believing", TEXT, 10, { repeatable = false, frequency = 0 })
+    env.talk()
+    equal(#env.calls, 0)
+    env = start({ without = { "C_QuestInfoSystem", "QuestIsDaily", "QuestIsWeekly" } })
+    env.Enum.QuestFrequency, env.Enum.QuestClassification = nil, nil
+    collector(env, TEXTS, "Still Believing", TEXT, 10)
+    env.talk()
+    env.quest = { id = TEXTS, title = "Still Believing", completable = true, choices = 0 }
+    env.fire("QUEST_PROGRESS")
+    equal(#env.calls, 0)
+    -- ...where a frequency still counts by its number
+    env = start({ items = { [TEXT] = 10 } })
+    env.Enum.QuestFrequency = nil
+    collector(env, TEXTS, "Still Believing", TEXT, 10, { frequency = 1 })
+    env.talk()
+    equal(env.handed, 1)
+end)
+
+scenario("a repeatable hand-in you do not have the things for is opened once, then stays in the list until your bags change - the NPC's other quests are not hidden behind its window", function()
+    local TEXTS, TEXT = 8324, 20404 -- (on no list, on purpose: see tools/gen_quests.py)
+    local env = start({ items = { [TEXT] = 8 } })
+    collector(env, TEXTS, "Still Believing", TEXT, 10, { frequency = 1 })
+    env.talk()
+    equal(table.concat(env.calls, ", "), "gossip.SelectAvailableQuest 8324", "opened: only its window says what is missing")
+    equal(lastLog(env).text, "Still Believing (8324): left alone - not everything it asks for is there")
+    env.now = env.now + 60
+    env.talk()
+    equal(#env.calls, 1, "a minute later: not opened again")
+    -- two more texts
+    env.items[TEXT] = 10
+    env.fire("BAG_UPDATE_DELAYED")
+    env.now = env.now + 60
+    env.talk()
+    equal(env.handed, 1, "the bags changed: asked again, and handed in")
+end)
+
+scenario("what the game itself said about a quest that was left alone is kept next to the log line, for reading the saved file afterwards - and '/akft log' does not print it", function()
+    local env = start({ kinds = { [7000] = 7 } })
+    env.gossip.available = { { questID = 7000, title = "A proper quest", repeatable = false, frequency = 0 } }
+    env.fire("GOSSIP_SHOW")
+    equal(lastLog(env).text, "A proper quest (7000): left alone - not repeatable")
+    equal(lastLog(env).facts, "list: repeatable=false frequency=0; kind=7 log=false")
+    -- a quest window that opened without a list
+    env = start()
+    env.quest = { id = 7001, title = "Another proper quest", completable = true, choices = 0 }
+    env.fire("QUEST_PROGRESS")
+    equal(#env.calls, 0)
+    equal(lastLog(env).text, "Another proper quest (7001): left alone - not repeatable")
+    equal(lastLog(env).facts, "window: daily=false weekly=false; kind=7 log=false")
+    env.slash("log")
+    check(printed(env, "Another proper quest (7001): left alone - not repeatable"))
+    check(not printed(env, "kind=7"), "the facts are for the saved file")
+    -- what the game keeps secret is called that, and never looked into
+    env = start({ secret = "hush" })
+    env.gossip.available = { { questID = 7000, title = "A proper quest", repeatable = "hush", frequency = "hush" } }
+    env.fire("GOSSIP_SHOW")
+    equal(lastLog(env).facts, "list: repeatable=secret frequency=secret; kind=7 log=false")
+end)
+
 scenario("a quest ready to hand in goes before one to pick up, and one that is not finished is not opened", function()
     local env = start()
     env.gossip.active = {
@@ -639,6 +863,39 @@ scenario("the escort inside Razorfen Downs is never started and never joined: in
     equal(count(env, "gossip.SelectActiveQuest"), 0)
     env.slash("log")
     check(printed(env, "Extinguishing the Idol (3525): left alone - this one is never started for you"), table.concat(env.printed, " | "))
+end)
+
+scenario("Grark Lorkrub is left alone (the user: \"fast turn in needs to NOT work on grark larkrub - that is a two step turn in and everyone needs to wait\"): his hand-in is yours, and \"Precarious Predicament\", which sets him walking the moment one of the party accepts it, is never started and never joined", function()
+    -- step one: the hand-in of "Grark Lorkrub" - not made, even if the game were to call it repeatable
+    local env = start({ repeatable = { [4122] = true } })
+    env.gossip.active, env.gossip.available = { { questID = 4122, title = "Grark Lorkrub", isComplete = true, repeatable = true } }, {}
+    env.fire("GOSSIP_SHOW")
+    equal(count(env, "gossip.SelectActiveQuest"), 0)
+    env.quest = { id = 4122, title = "Grark Lorkrub", completable = true, choices = 0, daily = true }
+    env.fire("QUEST_PROGRESS")
+    env.fire("QUEST_COMPLETE")
+    equal(count(env, "CompleteQuest"), 0)
+    equal(count(env, "GetQuestReward"), 0)
+
+    -- step two: the escort he offers next - not picked from his list, not accepted at its offer
+    env = start()
+    escortNPC(env, 4121, "Precarious Predicament")
+    equal(count(env, "gossip.SelectAvailableQuest"), 0)
+    env.now = env.now + 10
+    env.greeting.available = { { questID = 4121, title = "Precarious Predicament", repeatable = false } }
+    env.fire("QUEST_GREETING")
+    equal(count(env, "greeting.SelectAvailableQuest"), 0)
+    env.quest = { id = 4121, title = "Precarious Predicament" }
+    env.fire("QUEST_DETAIL") -- (the window the game opens by itself after the hand-in)
+    equal(count(env, "AcceptQuest"), 0)
+    -- ... and not joined when someone else starts it: the question stays on the screen
+    env.fire("QUEST_ACCEPT_CONFIRM", "Purr Rogie", "Precarious Predicament", 4121)
+    env.fire("QUEST_ACCEPT_CONFIRM", "Purr Rogie", "Precarious Predicament") -- a client that does not give the number
+    equal(count(env, "ConfirmAcceptQuest"), 0)
+    equal(count(env, "StaticPopup_Hide"), 0)
+    check(not env.ns.Quests.escorts[4121] and env.ns.Quests.never[4121] and env.ns.Quests.never[4122])
+    env.slash("log")
+    check(printed(env, "Precarious Predicament (4121): left alone - this one is never started for you"), table.concat(env.printed, " | "))
 end)
 
 scenario("someone in the party starts an escort: you join without a click and the game's question goes away", function()

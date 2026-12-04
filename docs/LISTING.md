@@ -15,12 +15,18 @@ Continue, no Complete Quest. One talk per crate - the game closes the NPC's wind
 - **Notarized Shipping Containers** (a crate with a Forged Delivery Receipt on it) are handed to Dokimi the
   same way.
 - **Craftsman's Writs.** Accepted when you open the writ, handed in when you talk to its customer.
-- **Any quest the game calls repeatable**, at any NPC.
+- **Any quest the game marks as coming again**, at any NPC: repeatable, daily and weekly quests - the
+  ones with the blue mark. "More Unstable Magic" (five Motes of Unstable Magic a time) among them.
+- **Reputation hand-ins**, each opened only with enough in your bags: Timbermaw feathers and beads,
+  Legashi Horns, Blackmaw Pouches, More Al'Aketh Ears, Scourgestones, Morrowgrain, Water Pouch Bounty,
+  Troll Necklace Bounty, Syndicate Emblems, Encrypted Twilight Texts.
 - **Escorts are started for you.** Talk to an escort's NPC - Corporal Keeshan, the OOX robots, Willix,
   Tooga and some forty more - and the quest is picked and accepted. When someone in your party starts one,
   the game's "would you like to as well?" is answered yes. Handing an escort in stays yours.
 - **Not in Razorfen Downs.** "Extinguishing the Idol" is never started and never joined for you: accepting
   it sets off the fight at the idol. "Jail Break!" in Blackrock Depths is not started for you either.
+- **Not at Grark Lorkrub.** His hand-in and "Precarious Predicament" are left to you, so the whole party
+  can hand in before anyone sets him walking.
 - **An NPC's one line is said for you.** Where an NPC's page has exactly one thing to say, plain talk, and
   no quest to pick up or hand in, the line is said - page after page, the way Velarok Windblade's story
   goes. A vendor's only line opens the shop. Never inside a dungeon or raid, and never a trainer's,

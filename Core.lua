@@ -11,7 +11,8 @@
 -- one, the game's "would you like to as well?" is answered yes (QUEST_ACCEPT_CONFIRM -> ConfirmAcceptQuest,
 -- what the Yes button of Blizzard's QUEST_ACCEPT dialog calls). Handing an escort in stays yours.
 -- The quests of Quests.never are never started and never joined ("make sure this does not work for the
--- escort quest inside of RFD"). '/akft escorts off' leaves all of them to you.
+-- escort quest inside of RFD"; 2026-12-03: "fast turn in needs to NOT work on grark larkrub - that is a
+-- two step turn in and everyone needs to wait"). '/akft escorts off' leaves all of them to you.
 --
 -- TALK (the user, 2026-11-17: "should click through quest dialog like velarok"): where an NPC's page has
 -- exactly one thing to say, plain talk, and no quest to pick up or hand in, the line is said for you -
@@ -99,7 +100,8 @@ end
 
 -- One line about what was done or left alone, for '/akft log'. A line that is already among the last
 -- few is not written again: an NPC whose window comes back says the same things every time.
-function ns.Log(text)
+-- facts: what the game itself said (kept in the saved file next to the line, never printed).
+function ns.Log(text, facts)
     local log = db().log
     if type(log) ~= "table" then
         log = {}
@@ -110,7 +112,7 @@ function ns.Log(text)
             return
         end
     end
-    log[#log + 1] = { at = ask(date, "%H:%M:%S") or "", text = text }
+    log[#log + 1] = { at = ask(date, "%H:%M:%S") or "", text = text, facts = facts }
     while #log > LOG_MAX do
         table.remove(log, 1)
     end
@@ -126,7 +128,45 @@ end
 ------------------------------------------------------------------------
 -- Which quests, and whether the crate is there
 ------------------------------------------------------------------------
-local flagged = {} -- [quest id] = true: an NPC's list marked it as repeatable (this session)
+local flagged = {} -- [quest id] = true: an NPC's list or the quest's own window marked it as repeatable (this session)
+local lacking = {} -- [quest id] = true: its "do you have it?" window said no - not opened again until the bags change
+local NOT_REPEATABLE = ": left alone - not repeatable"
+
+-- Does this frequency mean the quest comes again? What Blizzard's own list draws its blue mark for
+-- (QuestUtil's IsFrequencyRecurring: daily, weekly, reset by the scheduler). The user's log, 2026-12-02:
+-- "Feathers for Nafien (8467): left alone - not repeatable" - a quest that has been repeatable since 2006:
+-- on Forever the row's own "repeatable" is not what says so.
+local function recurs(frequency)
+    if secret(frequency) or type(frequency) ~= "number" then
+        return false
+    end
+    local kinds = type(Enum) == "table" and type(Enum.QuestFrequency) == "table" and Enum.QuestFrequency or nil
+    if not kinds then
+        return frequency >= 1 and frequency <= 3
+    end
+    return frequency == kinds.Daily or frequency == kinds.Weekly or frequency == kinds.ResetByScheduler
+end
+
+-- the kind the game gives a quest (Enum.QuestClassification), or nil
+local function kindOf(id)
+    local info = type(C_QuestInfoSystem) == "table" and C_QuestInfoSystem or nil
+    local kind = info and ask(info.GetQuestClassification, id) or nil
+    if secret(kind) or type(kind) ~= "number" then
+        return nil
+    end
+    return kind
+end
+
+local function word(value)
+    return secret(value) and "secret" or tostring(value)
+end
+
+-- What the game itself says about a quest, for the saved log: read there when a quest was left alone
+-- that should not have been. where = what the list's row or the open window said.
+local function facts(id, where)
+    local log = type(C_QuestLog) == "table" and C_QuestLog or nil
+    return where .. "; kind=" .. word(kindOf(id)) .. " log=" .. word(log and ask(log.IsRepeatableQuest, id) or false)
+end
 local NEVER_TEXT = ": left alone - this one is never started for you"
 
 -- Is this a quest that is never started and never joined for you? By its number; by its name where
@@ -173,6 +213,11 @@ function ns.Wanted(id)
     if log and yes(ask(log.IsRepeatableQuest, id)) then
         return true, "repeatable"
     end
+    -- the kind "recurring": what Blizzard's own list goes by (QuestUtil's GetQuestIconLookInfo)
+    local kinds = type(Enum) == "table" and type(Enum.QuestClassification) == "table" and Enum.QuestClassification or nil
+    if kinds and kinds.Recurring ~= nil and kindOf(id) == kinds.Recurring then
+        return true, "repeatable"
+    end
     return false
 end
 
@@ -185,18 +230,31 @@ local function itemCount(what)
     return count
 end
 
--- Is the crate this "A Sealed Crate" quest wants in the bags? nil for any other quest (not known, and
--- not in the way). Four of the eight crates have an item number that is not confirmed (see
--- tools/gen_quests.py): those are looked for by their name too.
+-- Is the crate this "A Sealed Crate" quest wants in the bags - or, for a listed hand-in that wants
+-- several of a thing (count), that many? nil for any other quest (not known, and not in the way). Four
+-- of the eight crates have an item number that is not confirmed (see tools/gen_quests.py): those are
+-- looked for by their name too.
 function ns.Holding(id)
     local crate = ns.Quests.sealed[id]
     if not crate then
         return nil
     end
-    if itemCount(crate.item) > 0 then
+    local need = crate.count or 1
+    if itemCount(crate.item) >= need then
         return true
     end
-    return not crate.confirmed and itemCount(crate.name) > 0
+    return not crate.confirmed and itemCount(crate.name) >= need
+end
+
+-- why a listed hand-in is left alone: what is not in the bags
+local function missing(id)
+    local crate = ns.Quests.sealed[id]
+    if crate and crate.count == 1 then
+        return ": left alone - " .. crate.name .. " is not in your bags"
+    elseif crate and crate.count then
+        return ": left alone - " .. crate.count .. " x " .. crate.name .. " are not in your bags"
+    end
+    return ": left alone - its crate is not in your bags"
 end
 
 ------------------------------------------------------------------------
@@ -244,8 +302,8 @@ local function fromList(active, available, selectActive, selectAvailable)
         elseif ns.Starts(row.id) then
             return click("available:" .. row.id, selectAvailable, row.pick)
         elseif not ns.Wanted(row.id) then
-            ns.Log(name(row.title, row.id) .. ": left alone - not repeatable")
-        elseif ns.Holding(row.id) ~= false then
+            ns.Log(name(row.title, row.id) .. NOT_REPEATABLE, facts(row.id, "list: " .. row.says))
+        elseif ns.Holding(row.id) ~= false and not lacking[row.id] then
             return click("available:" .. row.id, selectAvailable, row.pick)
         end
     end
@@ -261,7 +319,8 @@ local function gossipRows(list)
         local id = type(info) == "table" and ns.Plain(info.questID)
         if id then
             rows[#rows + 1] = { id = id, title = info.title, complete = yes(info.isComplete),
-                repeatable = yes(info.repeatable), pick = id }
+                repeatable = yes(info.repeatable) or recurs(info.frequency), pick = id,
+                says = "repeatable=" .. word(info.repeatable) .. " frequency=" .. word(info.frequency) }
         end
     end
     return rows
@@ -651,11 +710,12 @@ function ns.OnGreeting()
         end
     end
     for index = 1, ns.Plain(ask(GetNumAvailableQuests)) or 0 do
-        local _, _, repeatable, _, questID = ask(GetAvailableQuestInfo, index)
+        local _, frequency, repeatable, _, questID = ask(GetAvailableQuestInfo, index)
         local id = ns.Plain(questID)
         if id then
             available[#available + 1] = { id = id, title = ask(GetAvailableTitle, index),
-                repeatable = yes(repeatable), pick = index }
+                repeatable = yes(repeatable) or recurs(frequency), pick = index,
+                says = "repeatable=" .. word(repeatable) .. " frequency=" .. word(frequency) }
         end
     end
     fromList(active, available, SelectActiveQuest, SelectAvailableQuest)
@@ -664,12 +724,22 @@ end
 ------------------------------------------------------------------------
 -- The quest's own windows
 ------------------------------------------------------------------------
+-- The number of the quest whose window is open. The window's own word that the quest comes again counts
+-- like the list's: an NPC with one quest and nothing to say opens it without ever showing a list.
+local function shownQuest()
+    local id = ns.Plain(ask(GetQuestID))
+    if id and (yes(ask(QuestIsDaily)) or yes(ask(QuestIsWeekly))) then
+        flagged[id] = true
+    end
+    return id
+end
+
 -- id and name of the quest whose window is open, when it is one of ours and nothing says hands off
 local function openQuest()
     if handsOff() then
         return nil
     end
-    local id = ns.Plain(ask(GetQuestID))
+    local id = shownQuest()
     if not id or not ns.Wanted(id) then
         return nil
     end
@@ -680,7 +750,7 @@ function ns.OnDetail()
     if handsOff() then
         return
     end
-    local id = ns.Plain(ask(GetQuestID))
+    local id = shownQuest()
     if not id then
         return
     end
@@ -694,7 +764,7 @@ function ns.OnDetail()
         return
     end
     if ns.Holding(id) == false then
-        ns.Log(title .. ": left alone - its crate is not in your bags")
+        ns.Log(title .. missing(id))
         return
     end
     ns.Log(title .. (escort and ": started - an escort" or ": picked up"))
@@ -706,15 +776,33 @@ function ns.OnDetail()
 end
 
 function ns.OnProgress()
-    local id, title = openQuest()
+    if handsOff() then
+        return
+    end
+    local id = shownQuest()
     if not id then
         return
     end
+    local title = name(ask(GetTitleText), id)
+    if not ns.Wanted(id) then
+        if not ns.Never(id) and not ns.Quests.escorts[id] then -- (those are known, and yours to hand in)
+            ns.Log(title .. NOT_REPEATABLE, facts(id, "window: daily=" .. word(ask(QuestIsDaily)) .. " weekly=" .. word(ask(QuestIsWeekly))))
+        end
+        return
+    end
     if not yes(ask(IsQuestCompletable)) then
+        lacking[id] = true -- (the list leaves it be from here on: see ns.OnBags)
         ns.Log(title .. ": left alone - not everything it asks for is there")
         return
     end
     click("complete:" .. id, CompleteQuest)
+end
+
+-- The bags changed: what a hand-in was missing may be there now.
+function ns.OnBags()
+    if next(lacking) ~= nil then
+        lacking = {}
+    end
 end
 
 function ns.OnComplete()
@@ -786,6 +874,7 @@ local HANDLERS = {
     QUEST_GREETING = ns.OnGreeting,
     QUEST_DETAIL = ns.OnDetail,
     QUEST_PROGRESS = ns.OnProgress,
+    BAG_UPDATE_DELAYED = ns.OnBags,
     QUEST_COMPLETE = ns.OnComplete,
     QUEST_ACCEPT_CONFIRM = ns.OnConfirm, -- (name, quest title, quest id)
 }

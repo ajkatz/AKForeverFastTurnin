@@ -4,8 +4,10 @@ local _, ns = ...
 
 ns.Quests = {
     -- [quest id] = { item = the sealed crate it wants, name = that crate's name, confirmed = the item
-    -- id was read from a quest database (false: it follows the numbering of the others) }. The last
-    -- one is "Crate Return": a Notarized Shipping Container (a crate with a Forged Delivery Receipt).
+    -- id was read from a quest database (false: it follows the numbering of the others), count = how
+    -- many of it the quest wants (nil: one) }. After the eight crates: "Crate Return" (a Notarized
+    -- Shipping Container: a crate with a Forged Delivery Receipt), the two "More Unstable Magic"
+    -- (five Motes of Unstable Magic a time) and the other reputation hand-ins that come again.
     sealed = {
         [91899] = { item = 248765, name = "Sealed Apprentice Crate", confirmed = true },
         [91900] = { item = 248766, name = "Sealed Journeyman Crate", confirmed = true },
@@ -16,6 +18,29 @@ ns.Quests = {
         [91906] = { item = 248772, name = "Sealed Expert Crate", confirmed = false },
         [91907] = { item = 248773, name = "Sealed Artisan Crate", confirmed = false },
         [93862] = { item = 262917, name = "Notarized Shipping Container", confirmed = true },
+        [98476] = { item = 274964, name = "Mote of Unstable Magic", confirmed = true, count = 5 },
+        [96602] = { item = 274964, name = "Mote of Unstable Magic", confirmed = true, count = 5 },
+        [8466] = { item = 21377, name = "Deadwood Headdress Feather", confirmed = true, count = 5 }, -- Feathers for Grazle (Timbermaw Hold)
+        [8467] = { item = 21377, name = "Deadwood Headdress Feather", confirmed = true, count = 5 }, -- Feathers for Nafien (Timbermaw Hold)
+        [8469] = { item = 21383, name = "Winterfall Spirit Beads", confirmed = true, count = 5 }, -- Beads for Salfa (Timbermaw Hold)
+        [86747] = { item = 235256, name = "Severed Legashi Horn", confirmed = true, count = 5 }, -- Legashi Horns (Ekkal, Timbermaw Hold)
+        [96246] = { item = 273050, name = "Blackmaw Pouch", confirmed = true, count = 5 }, -- Blackmaw Pouches (Ekkal, Timbermaw Hold)
+        [93459] = { item = 258771, name = "Al'Aketh Cultist's Ear", confirmed = true, count = 5 }, -- More Al'Aketh Ears (Vayn Moongaze)
+        [5402] = { item = 12840, name = "Minion's Scourgestone", confirmed = true, count = 20 }, -- Minion's Scourgestones (Argent Officer Pureheart)
+        [5408] = { item = 12840, name = "Minion's Scourgestone", confirmed = true, count = 20 }, -- Minion's Scourgestones (Argent Officer Garush)
+        [5510] = { item = 12840, name = "Minion's Scourgestone", confirmed = true, count = 20 }, -- Minion's Scourgestones (Duke Nicholas Zverenhoff)
+        [5403] = { item = 12841, name = "Invader's Scourgestone", confirmed = true, count = 10 }, -- Invader's Scourgestones (Argent Officer Pureheart)
+        [5407] = { item = 12841, name = "Invader's Scourgestone", confirmed = true, count = 10 }, -- Invader's Scourgestones (Argent Officer Garush)
+        [5509] = { item = 12841, name = "Invader's Scourgestone", confirmed = true, count = 10 }, -- Invader's Scourgestones (Duke Nicholas Zverenhoff)
+        [5404] = { item = 12843, name = "Corruptor's Scourgestone", confirmed = true, count = 1 }, -- Corruptor's Scourgestones (Argent Officer Pureheart)
+        [5406] = { item = 12843, name = "Corruptor's Scourgestone", confirmed = true, count = 1 }, -- Corruptor's Scourgestones (Argent Officer Garush)
+        [5508] = { item = 12843, name = "Corruptor's Scourgestone", confirmed = true, count = 1 }, -- Corruptor's Scourgestones (Duke Nicholas Zverenhoff)
+        [3803] = { item = 11040, name = "Morrowgrain", confirmed = true, count = 10 }, -- Morrowgrain to Darnassus
+        [3804] = { item = 11040, name = "Morrowgrain", confirmed = true, count = 10 }, -- Morrowgrain to Thunder Bluff
+        [1878] = { item = 8483, name = "Wastewander Water Pouch", confirmed = true, count = 5 }, -- Water Pouch Bounty (Gadgetzan)
+        [2881] = { item = 9259, name = "Troll Tribal Necklace", confirmed = true, count = 5 }, -- Troll Necklace Bounty (Wildhammer Clan)
+        [6701] = { item = 17124, name = "Syndicate Emblem", confirmed = true, count = 1 }, -- Syndicate Emblems (Ravenholdt)
+        [8319] = { item = 20404, name = "Encrypted Twilight Text", confirmed = true, count = 10 }, -- Encrypted Twilight Texts (Bor Wildmane, Cenarion Circle)
     },
     -- Craftsman's Writ quests (150, from AKForeverCrateCost's data of 2026-11-18)
     writs = {
@@ -35,7 +60,7 @@ ns.Quests = {
         [94341] = true, [94342] = true, [94343] = true, [94344] = true, [94345] = true, [94346] = true, [94347] = true, [94348] = true, [94349] = true, [94350] = true,
         [94351] = true, [94352] = true, [94353] = true, [94354] = true, [94355] = true, [94356] = true, [94357] = true, [94358] = true, [94359] = true, [94360] = true,
     },
-    -- Escorts: started for you, handed in by you (45)
+    -- Escorts: started for you, handed in by you (44)
     escorts = {
         [155] = true, -- The Defias Brotherhood
         [219] = true, -- Missing In Action
@@ -67,7 +92,6 @@ ns.Quests = {
         [2904] = true, -- A Fine Mess
         [3367] = true, -- Suntara Stones
         [3382] = true, -- A Crew Under Fire
-        [4121] = true, -- Precarious Predicament
         [4245] = true, -- Chasing A-Me 01
         [4261] = true, -- Ancient Spirit
         [4491] = true, -- A Little Help From My Friends
@@ -87,5 +111,7 @@ ns.Quests = {
     -- quest without its number)
     never = {
         [3525] = "Extinguishing the Idol",
+        [4122] = "Grark Lorkrub",
+        [4121] = "Precarious Predicament",
     },
 }

@@ -14,7 +14,16 @@ an addon cannot talk to an NPC for you.
 - **Notarized Shipping Containers** - an empty crate with a Forged Delivery Receipt on it - are handed to
   Dokimi the same way ("Crate Return"). The Alliance's quest for it is not known yet.
 - **Craftsman's Writs.** Accepted when you open the writ, handed in when you talk to its customer.
-- **Any quest the game calls repeatable**, at any NPC.
+- **"More Unstable Magic"** - five Motes of Unstable Magic a time, at Nuara Tremorhoof (Horde) or Archmage
+  Celindra (Alliance). Only opened with five motes in your bags.
+- **Other reputation hand-ins that come again**, each opened only with enough in your bags: Timbermaw
+  feathers and beads (Grazle, Nafien, Salfa), Ekkal's Legashi Horns and Blackmaw Pouches, More Al'Aketh
+  Ears, the Argent Dawn's Scourgestones, Morrowgrain, Water Pouch Bounty, Troll Necklace Bounty,
+  Syndicate Emblems and Encrypted Twilight Texts (Bor Wildmane). Left to you on purpose: hand-ins of things you can also spend at a vendor (Beads for
+  Brerufa, Economic Warfare, Marks of Honor) or use elsewhere (Runecloth, Darkmoon Faire goods).
+- **Any quest the game marks as coming again**, at any NPC: the ones with the blue mark in the NPC's list -
+  repeatable, daily and weekly quests. One you do not have the things for is opened once, then left in the
+  list until your bags change, so the NPC's other quests stay in reach.
 
 Every other quest is left alone, every step of it.
 
@@ -29,6 +38,9 @@ Every other quest is left alone, every step of it.
 - **Never in Razorfen Downs.** "Extinguishing the Idol" is not started and not joined: accepting it sets
   off the fight at the idol. "Jail Break!" in Blackrock Depths is not started for you either (joining it
   works).
+- **Never at Grark Lorkrub.** Everyone in the party hands in "Grark Lorkrub" and then takes "Precarious
+  Predicament" from him, and the first to accept sets him walking. Both steps are left to you, so the
+  group can wait for each other.
 - `/akft escorts off` leaves every escort to you.
 
 ## Talk
