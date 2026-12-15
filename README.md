@@ -68,6 +68,13 @@ Every other quest is left alone, every step of it.
 - Never an item that also costs gold, and never the "this purchase is not refundable" question.
 - `/akft always` lists the items, `/akft always clear` forgets them. Shift held leaves the dialog to you.
 
+## Winter Veil
+
+- **Winter Revelers get their kiss.** Target a Winter Reveler while you have no Mistletoe debuff and the
+  `/kiss` is given for you. If no Mistletoe comes (you may be too far away) it is tried again while you
+  keep the target, three times at most. Not in a fight, and not with Shift held.
+- `/akft kiss off` leaves the kissing to you.
+
 ## Where it stops
 
 - **Shift held** while you talk to the NPC: nothing is clicked.
@@ -84,6 +91,7 @@ Every other quest is left alone, every step of it.
 | `/akft off`, `/akft on` | switch it; kept between sessions |
 | `/akft escorts off`, `/akft escorts on` | starting and joining escorts; kept between sessions |
 | `/akft talk off`, `/akft talk on` | saying an NPC's one line; kept between sessions |
+| `/akft kiss off`, `/akft kiss on` | kissing Winter Revelers; kept between sessions |
 | `/akft always`, `/akft always clear` | the "are you sure" questions accepted for you; forget them |
 | `/akft log` | what it did, what it left alone, and why |
 
@@ -93,6 +101,8 @@ Every other quest is left alone, every step of it.
   list of their own (`Quests.lua`).
 - Whether Forever draws every plain talk line with the old speech bubble (picture 132053). A line that is
   left alone because of its picture is in `/akft log` with the picture's number.
+- Whether the client lets an addon kiss without a key press. If it refuses (one "Interface action failed"
+  message), later kisses go out inside your next key press; `/akft log` says so.
 - The item numbers of the Expert and Artisan sealed crates follow the numbering of the others and are not
   confirmed; those crates are found by their English name as well.
 

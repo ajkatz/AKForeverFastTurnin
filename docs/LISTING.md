@@ -36,6 +36,8 @@ Continue, no Complete Quest. One talk per crate - the game closes the NPC's wind
   accept itself from then on.
 - **Buying for a currency.** A shop's "Are you sure you wish to exchange ...?" has the same button: pressed
   for an item, buying it never asks again. Never anything that also costs gold.
+- **Winter Revelers get their kiss.** Target one while you have no Mistletoe debuff and the `/kiss` is given
+  for you.
 
 Every other quest is left alone, every step of it.
 
@@ -50,6 +52,7 @@ anything that is not complete yet.
 - `/akft off`, `/akft on` - switch it; kept between sessions
 - `/akft escorts off`, `/akft escorts on` - starting and joining escorts
 - `/akft talk off`, `/akft talk on` - saying an NPC's one line
+- `/akft kiss off`, `/akft kiss on` - kissing Winter Revelers
 - `/akft always`, `/akft always clear` - the "are you sure" questions accepted for you
 - `/akft log` - what it did, what it left alone, and why
 

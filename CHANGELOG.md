@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+*Not yet checked in the game. Should the game refuse the kiss once ("Interface action failed because of an
+AddOn"), later ones go out inside your next key press; `/akft log` says what happened.*
+
+- **Winter Revelers get their kiss.** During Winter Veil, a Winter Reveler you target is given a `/kiss`
+  when you have no Mistletoe debuff, for the gift that comes with it. If no Mistletoe comes (you may be
+  too far away) it is tried again while you keep the target, three times at most. Not in a fight, and not
+  with Shift held. `/akft kiss off` leaves the kissing to you.
+
 ## 0.2.0
 
 *New in this release and not yet checked in the game: everything below except the Notarized Shipping

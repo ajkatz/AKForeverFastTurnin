@@ -1621,6 +1621,210 @@ scenario("it buys only what Blizzard asked about and you chose: nothing after a 
     equal(env.confirmed, 1)
 end)
 
+-- Winter Veil. env.look(npc id, name) = the player targets that NPC (nil: nothing). opts.refuses = the
+-- client refuses an emote: "plain" = outside a key press, "always" = inside one too. opts.far = the kiss
+-- brings nothing; else it brings the debuff (env.debuffs[26218]).
+local function winterVeil(opts)
+    opts = opts or {}
+    local env, ns = start(opts)
+    local guid, who
+    local inKey = false
+    env.debuffs = {}
+    env.UnitGUID = function(unit) return unit == "target" and guid or nil end
+    local npcName = env.UnitName
+    env.UnitName = function(unit)
+        if unit == "target" then return who end
+        return npcName(unit)
+    end
+    env.fighting = false
+    env.InCombatLockdown = function() return env.fighting end
+    env.C_Spell = { GetSpellName = function(id) return id == 26218 and "Mistletoe" or nil end }
+    env.C_UnitAuras = {
+        GetPlayerAuraBySpellID = function(id) return env.debuffs[id] end,
+        GetAuraDataBySpellName = function(unit, name, filter)
+            return unit == "player" and filter == "HARMFUL" and env.debuffs[name] or nil
+        end,
+    }
+    env.locked = false
+    env.C_ChatInfo = {
+        InChatMessagingLockdown = function() return env.locked end,
+        PerformEmote = function(emote, target, quiet)
+            if opts.refuses == "always" or (opts.refuses == "plain" and not inKey) then
+                env.calls[#env.calls + 1] = "refused"
+                env.fire("ADDON_ACTION_BLOCKED", "AKForeverFastTurnin", "UNKNOWN()")
+                return false
+            end
+            env.calls[#env.calls + 1] = "kiss " .. tostring(emote) .. " " .. tostring(target) .. " " .. tostring(quiet)
+            if not opts.far then env.debuffs[26218] = {} end
+            return true
+        end,
+    }
+    -- the key frame: the second plain frame the addon makes
+    local make = env.CreateFrame
+    env.CreateFrame = function(kind, name, ...)
+        local frame = make(kind, name, ...)
+        if name == "AKForeverFastTurninKeys" then
+            env.keyFrames = (env.keyFrames or 0) + 1
+            env.keys = frame
+            function frame:SetPropagateKeyboardInput(on) self.passesOn = on and not opts.swallows end
+            function frame:GetPropagateKeyboardInput() return self.passesOn end
+            function frame:EnableKeyboard(on) self.hears = on end
+        end
+        return frame
+    end
+    env.press = function(key)
+        if env.keys and env.keys.hears then
+            check(env.keys.passesOn, "a key was swallowed")
+            inKey = true
+            env.keys.scripts.OnKeyDown(env.keys, key)
+            inKey = false
+        end
+    end
+    env.look = function(id, name, kind)
+        guid = id and ((kind or "Creature") .. "-0-4615-0-1234-" .. id .. "-0000ABCDEF") or nil
+        who = name
+        env.fire("PLAYER_TARGET_CHANGED")
+    end
+    env.wait = function(seconds)
+        env.now = env.now + seconds
+        env.runTimers()
+    end
+    return env, ns
+end
+
+local function logged(env, text)
+    for _, line in ipairs(env.AKForeverFastTurninDB.log) do
+        if line.text:find(text, 1, true) then return true end
+    end
+    return false
+end
+
+scenario("a Winter Reveler you target (the user: \"when you look at a winter reveler and don't have the mistletoe debuff you should automatically /kiss that npc\") gets one /kiss, and none while the Mistletoe is on you", function()
+    local env = winterVeil()
+    env.look(15760, "Winter Reveler")
+    equal(table.concat(env.calls, ", "), "kiss KISS nil true", "the kiss, at the target")
+    check(logged(env, "Winter Reveler: kissed"), "in the log")
+    env.wait(3)
+    env.look(nil); env.wait(10); env.look(15760, "Winter Reveler"); env.wait(10)
+    equal(count(env, "kiss"), 1, "the Mistletoe is on: no second one")
+    env.debuffs = {}
+    env.look(15760, "Winter Reveler")
+    equal(count(env, "kiss"), 2, "an hour later")
+    equal(env.keyFrames, nil, "no frame that hears keys unless the client asks for one")
+    -- the debuff under another number is known by its name
+    env = winterVeil()
+    env.debuffs.Mistletoe = {}
+    env.look(15760, "Winter Reveler")
+    equal(#env.calls, 0, "by name")
+    -- a Reveler with another number is known by the NPC's name
+    env = winterVeil()
+    env.look(99999, "Winter Reveler")
+    equal(count(env, "kiss"), 1, "another Reveler")
+    -- and one with another name (a client in another language) by the number
+    env = winterVeil()
+    env.look(15760, "Winterhauchfeiernder")
+    equal(count(env, "kiss"), 1, "by number")
+end)
+
+scenario("nobody else is kissed, and not with Shift, switched off, in a fight, in a chat lockdown, or where the debuff cannot be read", function()
+    local SECRET = {}
+    local env = winterVeil({ secret = SECRET })
+    env.look(256386, "Dokimi"); env.look(nil); env.look(15760, "Winter Reveler", "Pet")
+    env.UnitGUID = function() return "Player-4615-0012ABCD" end
+    env.look(1, "Winter Reveler")
+    env.UnitGUID = function() return SECRET end
+    env.look(1, "Winter Reveler")
+    equal(#env.calls, 0, "another NPC, nothing, a pet, a player of that name, a secret one")
+
+    env = winterVeil(); env.shift = true
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "Shift")
+    env = winterVeil(); env.slash("off")
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "the addon off")
+    env = winterVeil(); env.slash("kiss off")
+    check(printed(env, "kiss: off"))
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "kisses off")
+    env.slash("kiss on"); env.look(15760, "Winter Reveler"); equal(count(env, "kiss"), 1, "on again")
+    env = winterVeil(); env.locked = true
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "chat lockdown")
+    env = winterVeil(); env.C_UnitAuras = false
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "no way to read debuffs")
+    env = winterVeil({ secret = SECRET }); env.debuffs[26218] = SECRET
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "a secret debuff is a debuff")
+    env = winterVeil(); env.C_ChatInfo = false
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "no emote call")
+    -- in a fight nothing; when it is over, the Reveler still targeted gets it
+    env = winterVeil(); env.fighting = true
+    env.look(15760, "Winter Reveler"); equal(#env.calls, 0, "in a fight")
+    env.fighting = false; env.fire("PLAYER_REGEN_ENABLED")
+    equal(count(env, "kiss"), 1, "after it")
+end)
+
+scenario("a kiss that brings no Mistletoe is tried again while the Reveler stays the target, three times in all, never two within three seconds", function()
+    local env = winterVeil({ far = true })
+    env.look(15760, "Winter Reveler")
+    equal(count(env, "kiss"), 1)
+    for _ = 1, 5 do env.wait(3) end
+    equal(count(env, "kiss"), 3, "three and no more")
+    check(logged(env, "no Mistletoe came"))
+    -- looked away: the timer of the earlier look does nothing
+    env = winterVeil({ far = true })
+    env.look(15760, "Winter Reveler"); env.look(256386, "Dokimi"); env.wait(3)
+    equal(count(env, "kiss"), 1, "looked away")
+    -- away and straight back: not at once, but after the gap
+    env = winterVeil({ far = true })
+    env.look(15760, "Winter Reveler"); env.now = env.now + 1
+    env.look(nil); env.look(15760, "Winter Reveler")
+    equal(count(env, "kiss"), 1, "a second later")
+    env.wait(2)
+    equal(count(env, "kiss"), 2, "three seconds after the first, and once")
+end)
+
+scenario("a client that refuses the plain kiss is asked once: from then on the kiss goes out inside the next key press, also next session", function()
+    local env = winterVeil({ refuses = "plain" })
+    env.look(15760, "Winter Reveler")
+    equal(table.concat(env.calls, ", "), "refused"); equal(env.AKForeverFastTurninDB.kissKey, true, "remembered")
+    env.wait(3)
+    equal(count(env, "refused"), 1, "not asked again outside a key press")
+    env.press("W")
+    equal(count(env, "kiss"), 1, "inside the key press")
+    env.press("A")
+    equal(count(env, "kiss"), 1, "one")
+
+    -- next session: no refusal at all; a held key's repeat is no key press; the target is looked at again
+    env = winterVeil({ refuses = "plain", db = { kissKey = true } })
+    env.look(15760, "Winter Reveler"); env.look(256386, "Dokimi")
+    env.press("W")
+    equal(#env.calls, 0, "looked away before the key")
+    env.look(15760, "Winter Reveler"); env.now = env.now + 0.5
+    env.press("W")
+    equal(#env.calls, 0, "W is held")
+    env.press("D")
+    equal(table.concat(env.calls, ", "), "kiss KISS nil true"); equal(env.keyFrames, 1, "one frame")
+
+    -- a client that does not confirm that keys are passed on: the frame hears none
+    env = winterVeil({ refuses = "plain", db = { kissKey = true }, swallows = true })
+    env.look(15760, "Winter Reveler")
+    env.look(nil); env.look(15760, "Winter Reveler")
+    check(env.keys.hears ~= true); equal(#env.calls, 0); equal(env.keyFrames, 1, "and no second frame")
+end)
+
+scenario("refused inside a key press too: no more kisses this session; another addon's refusal, or one long after a kiss, means nothing", function()
+    local env = winterVeil({ refuses = "always", db = { kissKey = true } })
+    env.look(15760, "Winter Reveler"); env.press("W")
+    equal(count(env, "refused"), 1)
+    env.wait(3); env.press("A"); env.look(nil); env.wait(5); env.look(15760, "Winter Reveler"); env.press("S")
+    equal(count(env, "refused"), 1, "left alone")
+    check(logged(env, "no more this session"))
+
+    env = winterVeil()
+    env.fire("ADDON_ACTION_BLOCKED", "AKForeverFastTurnin", "X")
+    env.look(15760, "Winter Reveler")
+    env.fire("ADDON_ACTION_BLOCKED", "SomeoneElse", "X")
+    env.now = env.now + 2
+    env.fire("ADDON_ACTION_BLOCKED", "AKForeverFastTurnin", "X")
+    equal(env.AKForeverFastTurninDB.kissKey, nil)
+end)
+
 print(string.format("\n%d passed, %d failed", passed, #failures))
 if #failures > 0 then
     os.exit(1)

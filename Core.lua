@@ -23,6 +23,9 @@
 -- opens the shop the same way, and the shop's "Are you sure you wish to exchange...?" has the button too:
 -- an item it was pressed for is bought without the question from then on.
 --
+-- KISSES (the user, 2026-12-15): a Winter Reveler you target gets a /kiss while you have no Mistletoe debuff -
+-- see the section of that name below. '/akft kiss off' leaves them to you.
+--
 -- HOW: nothing is remembered about "where we are". Each window the game opens is looked at on its own
 -- and gets the one click a person would make there:
 --     the NPC's list (GOSSIP_SHOW / the older QUEST_GREETING)  -> open a quest that is ready to hand
@@ -859,6 +862,175 @@ function ns.OnConfirm(starter, title, questID)
 end
 
 ------------------------------------------------------------------------
+-- Winter Revelers: a /kiss for whoever has no Mistletoe yet
+------------------------------------------------------------------------
+-- The user, 2026-12-15 (the first day of Winter Veil): "when you look at a winter reveler and don't have the
+-- mistletoe debuff you should automatically /kiss that npc". Looking at = targeting. The kiss brings a
+-- small gift and the debuff Mistletoe, an hour in which no Reveler gives another.
+--
+-- A kiss from too far away may bring nothing, so while the Reveler stays your target and no Mistletoe has
+-- come it is tried again, KISS_TRIES times in all. Not in a fight: there the client hides your debuffs
+-- from addons, and "no Mistletoe" would mean nothing.
+--
+-- MAY AN ADDON DO THIS? C_ChatInfo.PerformEmote carries HasRestrictions in Blizzard's own documentation
+-- and nothing says which (read 2026-12-15, build 71427). So it is tried the plain way first. Should the
+-- client refuse (ADDON_ACTION_BLOCKED), that is remembered (db.kissKey) and from then on a kiss goes out
+-- inside your next key press - what AKForeverNiceWarstomp's yell was proven to need. Refused there too:
+-- no more kisses this session.
+local REVELER = 15760
+local REVELER_NAME = "Winter Reveler"
+local MISTLETOE = 26218     -- the debuff
+local KISS_GAP = 3          -- seconds from one kiss to the next, at least
+local KISS_TRIES = 3        -- kisses for one look at a Reveler
+local FRESH_AFTER = 1.5     -- a key that went down less than this ago is held: its repeats are no key press
+
+local kisses = 0            -- for the Reveler looked at now
+local kissed                -- the last kiss: { at, key = it went out inside a key press }
+local look = 0              -- counts the looks: a timer of an earlier one does nothing
+local waitingForKey = false
+local kissRefused = false   -- refused inside a key press too
+local keys                  -- the frame that hears keys (made only once the client has asked for a key press)
+local hearing = false
+local lastDown = {}         -- [key] = when it last went down
+
+function ns.KissOn()
+    return db().kiss ~= false
+end
+
+-- Is the target a Winter Reveler - the NPC, not a player of that name?
+local function atReveler()
+    local guid = ask(UnitGUID, "target")
+    if secret(guid) or type(guid) ~= "string" then
+        return false
+    end
+    local id = tonumber(string.match(guid, "^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+    if not id then
+        return false
+    end
+    local who = ask(UnitName, "target")
+    return id == REVELER or (not secret(who) and who == REVELER_NAME)
+end
+
+-- Is the Mistletoe on you? A client that cannot say counts as yes: nothing is kissed blindly.
+local function underMistletoe()
+    local auras = type(C_UnitAuras) == "table" and C_UnitAuras or nil
+    if not auras or type(auras.GetPlayerAuraBySpellID) ~= "function" then
+        return true
+    end
+    local aura = ask(auras.GetPlayerAuraBySpellID, MISTLETOE)
+    if secret(aura) or aura ~= nil then
+        return true
+    end
+    -- by its name too, should this realm's debuff have another number
+    local called = type(C_Spell) == "table" and ask(C_Spell.GetSpellName, MISTLETOE) or nil
+    if secret(called) or type(called) ~= "string" then
+        return false
+    end
+    aura = ask(auras.GetAuraDataBySpellName, "player", called, "HARMFUL")
+    return secret(aura) or aura ~= nil
+end
+
+local function kissable()
+    if handsOff() or not ns.KissOn() or kissRefused or not atReveler() then
+        return false
+    end
+    local fighting = ask(InCombatLockdown)
+    if secret(fighting) or fighting then
+        return false
+    end
+    local chat = type(C_ChatInfo) == "table" and C_ChatInfo or nil
+    if not chat or type(chat.PerformEmote) ~= "function" or yes(ask(chat.InChatMessagingLockdown)) then
+        return false
+    end
+    return not underMistletoe()
+end
+
+-- The frame that hears keys: it passes every one on, and hears none until the client confirms that
+-- (the same frame as AKForeverNiceWarstomp's). Called out of combat only, see kissable().
+local function hearKeys()
+    if hearing then
+        return
+    end
+    keys = keys or CreateFrame("Frame", "AKForeverFastTurninKeys", UIParent)
+    local frame = keys
+    if not pcall(frame.SetPropagateKeyboardInput, frame, true) or not yes(ask(frame.GetPropagateKeyboardInput, frame)) then
+        return
+    end
+    hearing = true
+    frame:SetScript("OnKeyDown", function(_, key)
+        if secret(key) or type(key) ~= "string" then
+            return
+        end
+        local now = ask(GetTime) or 0
+        local before = lastDown[key]
+        lastDown[key] = now
+        if waitingForKey and not (before and now - before < FRESH_AFTER) then
+            waitingForKey = false
+            ns.Kiss(true)
+        end
+    end)
+    frame:EnableKeyboard(true)
+end
+
+-- One kiss, if there is one to give. key: this runs inside a key press.
+function ns.Kiss(key)
+    if not kissable() then
+        return
+    end
+    if kisses >= KISS_TRIES then
+        ns.Log(REVELER_NAME .. ": kissed " .. KISS_TRIES .. " times and no Mistletoe came - too far away?")
+        return
+    end
+    local now = ask(GetTime) or 0
+    local mine = look
+    local function again(seconds)
+        if type(C_Timer) == "table" then
+            ask(C_Timer.After, seconds, function()
+                if look == mine then
+                    ns.Kiss()
+                end
+            end)
+        end
+    end
+    local left = kissed and KISS_GAP - (now - kissed.at) or 0
+    if left > 0 then
+        again(left) -- (looked away and back: the last kiss may still bring it)
+        return
+    end
+    if db().kissKey and not key then
+        waitingForKey = true
+        hearKeys()
+        return
+    end
+    kisses = kisses + 1
+    kissed = { at = now, key = key == true } -- (before the call: a refusal may arrive before it returns)
+    ns.Log(REVELER_NAME .. ": kissed" .. (key and " (inside a key press)" or ""))
+    C_ChatInfo.PerformEmote("KISS", nil, true) -- no name: the target, as /kiss does; true: no "not while moving" error
+    again(KISS_GAP)
+end
+
+-- A new target (or a fight is over with the old one still there)
+function ns.OnLook()
+    look = look + 1
+    kisses, waitingForKey = 0, false
+    ns.Kiss()
+end
+
+-- The client refused something of ours: was it the kiss just given?
+function ns.OnRefused(addon)
+    if secret(addon) or addon ~= ADDON or not kissed or (ask(GetTime) or 0) - kissed.at > 1 then
+        return
+    end
+    if kissed.key then
+        kissRefused = true
+        ns.Log(REVELER_NAME .. ": the client refused the kiss inside a key press too - no more this session")
+        return
+    end
+    db().kissKey = true
+    ns.Log(REVELER_NAME .. ": the client refused the kiss - from now on it goes out inside your next key press")
+end
+
+------------------------------------------------------------------------
 -- Events and the slash command
 ------------------------------------------------------------------------
 local HANDLERS = {
@@ -877,6 +1049,10 @@ local HANDLERS = {
     BAG_UPDATE_DELAYED = ns.OnBags,
     QUEST_COMPLETE = ns.OnComplete,
     QUEST_ACCEPT_CONFIRM = ns.OnConfirm, -- (name, quest title, quest id)
+    PLAYER_TARGET_CHANGED = ns.OnLook,
+    PLAYER_REGEN_ENABLED = ns.OnLook,
+    ADDON_ACTION_BLOCKED = ns.OnRefused, -- (addon, what it called)
+    ADDON_ACTION_FORBIDDEN = ns.OnRefused,
 }
 
 local frame = CreateFrame("Frame")
@@ -908,11 +1084,14 @@ local function status()
             .. "someone in your party starts one" or "off - starting and joining an escort is yours") .. ".")
         print(PREFIX .. "talk: " .. (ns.TalkOn() and "on - where an NPC has one plain thing to say and no quest waiting, it is "
             .. "said for you, page after page (never inside a dungeon or raid)" or "off - what you say to an NPC is yours") .. ".")
+        print(PREFIX .. "kiss: " .. (ns.KissOn() and "on - a Winter Reveler you target gets a /kiss while you have no Mistletoe debuff"
+            or "off - kissing Winter Revelers is yours") .. ".")
     else
         print(PREFIX .. "off - every quest window is yours.")
     end
     print(PREFIX .. GOLD .. "/akft on" .. R .. ", " .. GOLD .. "/akft off" .. R .. ", " .. GOLD .. "/akft escorts on" .. R
         .. ", " .. GOLD .. "/akft escorts off" .. R .. ", " .. GOLD .. "/akft talk on" .. R .. ", " .. GOLD .. "/akft talk off" .. R
+        .. ", " .. GOLD .. "/akft kiss on" .. R .. ", " .. GOLD .. "/akft kiss off" .. R
         .. ", " .. GOLD .. "/akft always" .. R .. " (the \"are you sure\" questions accepted for you), " .. GOLD .. "/akft log" .. R
         .. " (what it did, what it left alone and why).")
 end
@@ -947,6 +1126,12 @@ local function slash(text)
             db().talk = value == "on"
         end
         print(PREFIX .. "talk: " .. (ns.TalkOn() and "on" or "off") .. ". " .. GOLD .. "/akft talk on" .. R .. " or "
+            .. GOLD .. "off" .. R .. ".")
+    elseif word == "kiss" then
+        if value == "on" or value == "off" then
+            db().kiss = value == "on"
+        end
+        print(PREFIX .. "kiss: " .. (ns.KissOn() and "on" or "off") .. ". " .. GOLD .. "/akft kiss on" .. R .. " or "
             .. GOLD .. "off" .. R .. ".")
     elseif word == "always" then
         local saved = db()
