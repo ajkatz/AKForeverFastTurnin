@@ -53,6 +53,9 @@ anything that is not complete yet.
 - `/akft escorts off`, `/akft escorts on` - starting and joining escorts
 - `/akft talk off`, `/akft talk on` - saying an NPC's one line
 - `/akft kiss off`, `/akft kiss on` - kissing Winter Revelers
+- `/akft kiss double on`, `/akft kiss double off` - kissing a second Reveler at once for a second gift. Off
+  unless you switch it on: according to the Warcraft wiki, Blizzard called this an exploit in 2008 and warned
+  of account penalties. The risk is yours.
 - `/akft always`, `/akft always clear` - the "are you sure" questions accepted for you
 - `/akft log` - what it did, what it left alone, and why
 

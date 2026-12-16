@@ -74,6 +74,10 @@ Every other quest is left alone, every step of it.
   `/kiss` is given for you. If no Mistletoe comes (you may be too far away) it is tried again while you
   keep the target, three times at most. Not in a fight, and not with Shift held.
 - `/akft kiss off` leaves the kissing to you.
+- **Off unless you switch it on:** with `/akft kiss double on`, a second Reveler you target before the
+  Mistletoe comes (about 1.3 seconds) is kissed at once and gives a gift too. You target both yourself.
+  Know before you use it: according to the Warcraft wiki, Blizzard called this an exploit in 2008 and warned
+  of account penalties. Whether that still holds is not known. The risk is yours.
 
 ## Where it stops
 
@@ -92,6 +96,7 @@ Every other quest is left alone, every step of it.
 | `/akft escorts off`, `/akft escorts on` | starting and joining escorts; kept between sessions |
 | `/akft talk off`, `/akft talk on` | saying an NPC's one line; kept between sessions |
 | `/akft kiss off`, `/akft kiss on` | kissing Winter Revelers; kept between sessions |
+| `/akft kiss double on`, `/akft kiss double off` | kissing a second Reveler at once (off at first; read the warning above); kept between sessions |
 | `/akft always`, `/akft always clear` | the "are you sure" questions accepted for you; forget them |
 | `/akft log` | what it did, what it left alone, and why |
 
@@ -101,8 +106,8 @@ Every other quest is left alone, every step of it.
   list of their own (`Quests.lua`).
 - Whether Forever draws every plain talk line with the old speech bubble (picture 132053). A line that is
   left alone because of its picture is in `/akft log` with the picture's number.
-- Whether the client lets an addon kiss without a key press. If it refuses (one "Interface action failed"
-  message), later kisses go out inside your next key press; `/akft log` says so.
+- Whether the client always lets an addon kiss without a key press. So far it has. If it refuses (one
+  "Interface action failed" message), later kisses go out inside your next key press; `/akft log` says so.
 - The item numbers of the Expert and Artisan sealed crates follow the numbering of the others and are not
   confirmed; those crates are found by their English name as well.
 

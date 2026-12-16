@@ -1680,8 +1680,8 @@ local function winterVeil(opts)
             inKey = false
         end
     end
-    env.look = function(id, name, kind)
-        guid = id and ((kind or "Creature") .. "-0-4615-0-1234-" .. id .. "-0000ABCDEF") or nil
+    env.look = function(id, name, kind, spawn)
+        guid = id and ((kind or "Creature") .. "-0-4615-0-1234-" .. id .. "-" .. (spawn or "0000ABCDEF")) or nil
         who = name
         env.fire("PLAYER_TARGET_CHANGED")
     end
@@ -1777,6 +1777,61 @@ scenario("a kiss that brings no Mistletoe is tried again while the Reveler stays
     equal(count(env, "kiss"), 1, "a second later")
     env.wait(2)
     equal(count(env, "kiss"), 2, "three seconds after the first, and once")
+end)
+
+scenario("two Revelers (the user: \"try to get a quick second\"): with '/akft kiss double on' the other one is kissed the moment you target it, while no Mistletoe has come; each once in three seconds; off unless switched on", function()
+    local A, B = "00000000AA", "00000000BB"
+    local function reveler(env, spawn) env.look(15760, "Winter Reveler", nil, spawn) end
+
+    local env = winterVeil({ far = true, db = { kissDouble = true } })
+    reveler(env, A); env.now = env.now + 0.4
+    reveler(env, B)
+    equal(count(env, "kiss"), 2, "the other one at once")
+    check(logged(env, "the other one kissed 0.40 s after the first"))
+    env.now = env.now + 0.4
+    reveler(env, A); reveler(env, B)
+    equal(count(env, "kiss"), 2, "neither again so soon")
+    env.debuffs[26218] = {}
+    env.wait(0.1)
+    check(logged(env, "Mistletoe 0.90 s after the first kiss"), "how long there was")
+    env.wait(5)
+    equal(count(env, "kiss"), 2, "and then the Mistletoe is on")
+
+    -- the Mistletoe was faster than you: no second kiss
+    env = winterVeil({ db = { kissDouble = true } })
+    reveler(env, A); reveler(env, B)
+    equal(count(env, "kiss"), 1, "too late")
+
+    -- where a kiss needs a key press, each has its own
+    env = winterVeil({ refuses = "plain", far = true, db = { kissKey = true, kissDouble = true } })
+    reveler(env, A); env.press("W"); reveler(env, B); env.press("D")
+    equal(count(env, "kiss"), 2, "a key each")
+
+    -- off unless switched on: the gap counts for every Reveler, and nothing is timed
+    env = winterVeil({ far = true })
+    reveler(env, A); env.now = env.now + 0.4
+    reveler(env, B)
+    equal(count(env, "kiss"), 1, "off: three seconds between any two")
+    env.wait(2.6)
+    equal(count(env, "kiss"), 2, "off: then the one looked at")
+    check(not logged(env, "after the first"), "off: no times")
+end)
+
+scenario("'/akft kiss double on' says what Blizzard has called it, is kept, and is neither switched on by '/akft kiss on' nor stronger than '/akft kiss off'", function()
+    local env = winterVeil()
+    env.slash("kiss on")
+    equal(env.AKForeverFastTurninDB.kissDouble, nil, "kiss on is not double on")
+    env.slash("kiss double")
+    check(printed(env, "kiss double: off")); equal(env.AKForeverFastTurninDB.kissDouble, nil, "asking changes nothing")
+    check(not printed(env, "account penalties"))
+    env.slash("kiss double on")
+    check(printed(env, "kiss double: on")); check(printed(env, "account penalties"), "the risk")
+    equal(env.AKForeverFastTurninDB.kissDouble, true, "kept"); equal(env.AKForeverFastTurninDB.kiss, true, "kisses as they were")
+    env.slash("kiss off")
+    env.look(15760, "Winter Reveler", nil, "00000000AA"); env.look(15760, "Winter Reveler", nil, "00000000BB")
+    equal(#env.calls, 0, "kisses off")
+    env.slash("kiss double off")
+    equal(env.AKForeverFastTurninDB.kissDouble, false); equal(env.AKForeverFastTurninDB.kiss, false, "still off")
 end)
 
 scenario("a client that refuses the plain kiss is asked once: from then on the kiss goes out inside the next key press, also next session", function()

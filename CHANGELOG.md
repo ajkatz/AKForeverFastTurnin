@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+*The Winter Reveler kiss of 0.3.0 and the second kiss below have now been used in the game.*
+
+- **A second Reveler, a second gift - off unless you switch it on.** With `/akft kiss double on`, a second
+  Winter Reveler you target before the Mistletoe comes (about 1.3 seconds) is kissed at once and gives a
+  gift too. You target both yourself.
+- **Know before you use it:** according to the Warcraft wiki, Blizzard called kissing several Revelers for
+  several gifts an exploit in 2008 and warned of account penalties. Whether that still holds is not known.
+  The risk is yours, which is why it is off.
+
 ## 0.3.0
 
 *Not yet checked in the game. Should the game refuse the kiss once ("Interface action failed because of an

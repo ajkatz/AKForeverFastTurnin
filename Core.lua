@@ -24,7 +24,8 @@
 -- an item it was pressed for is bought without the question from then on.
 --
 -- KISSES (the user, 2026-12-15): a Winter Reveler you target gets a /kiss while you have no Mistletoe debuff -
--- see the section of that name below. '/akft kiss off' leaves them to you.
+-- see the section of that name below. '/akft kiss off' leaves them to you. '/akft kiss double on' (off
+-- unless you say so) kisses a second Reveler at once, for a second gift.
 --
 -- HOW: nothing is remembered about "where we are". Each window the game opens is looked at on its own
 -- and gets the one click a person would make there:
@@ -972,6 +973,53 @@ local function hearKeys()
     frame:EnableKeyboard(true)
 end
 
+-- THE QUICK SECOND (the user, 2026-12-15: "you can get double if you kiss both revelers", "try to get a quick
+-- second"). OFF UNLESS SWITCHED ON, '/akft kiss double on', which says why: warcraft.wiki.gg has it that Blizzard
+-- called kissing several Revelers for several gifts an exploit (2008) and warned of account penalties. Never
+-- make it the default.
+-- The Mistletoe takes a moment to come, and until it is there another Reveler gives a gift too. Measured on
+-- Forever, 2026-12-16: Mistletoe 1.26 to 1.46 s after the first kiss, the second kiss 0.48 to 0.83 s after it,
+-- two gifts. So the KISS_GAP counts for each Reveler by itself, and targeting the other one kisses it at
+-- once. The log says how fast you were and how long the Mistletoe took.
+local kissedAt = {}         -- [GUID] = when that Reveler was last kissed
+local firstAt               -- the first kiss of this round
+
+function ns.DoubleOn()
+    return db().kissDouble == true
+end
+
+-- May this Reveler be kissed although another one just was?
+local function otherReveler(now)
+    if not ns.DoubleOn() then
+        return false
+    end
+    local at = kissedAt[ask(UnitGUID, "target") or ""]
+    return not at or now - at >= KISS_GAP
+end
+
+local function noteKiss(now)
+    if not ns.DoubleOn() then
+        return
+    end
+    kissedAt[ask(UnitGUID, "target") or ""] = now
+    if firstAt and now - firstAt < KISS_GAP then
+        ns.Log(string.format("%s: the other one kissed %.2f s after the first", REVELER_NAME, now - firstAt))
+        return
+    end
+    firstAt = now
+    local function watch()
+        local gone = (ask(GetTime) or 0) - now
+        if firstAt ~= now then
+            return
+        elseif underMistletoe() then
+            ns.Log(string.format("%s: Mistletoe %.2f s after the first kiss", REVELER_NAME, gone))
+        elseif gone < KISS_GAP and type(C_Timer) == "table" then
+            ask(C_Timer.After, 0.02, watch)
+        end
+    end
+    watch()
+end
+
 -- One kiss, if there is one to give. key: this runs inside a key press.
 function ns.Kiss(key)
     if not kissable() then
@@ -993,6 +1041,7 @@ function ns.Kiss(key)
         end
     end
     local left = kissed and KISS_GAP - (now - kissed.at) or 0
+    left = otherReveler(now) and 0 or left
     if left > 0 then
         again(left) -- (looked away and back: the last kiss may still bring it)
         return
@@ -1005,6 +1054,7 @@ function ns.Kiss(key)
     kisses = kisses + 1
     kissed = { at = now, key = key == true } -- (before the call: a refusal may arrive before it returns)
     ns.Log(REVELER_NAME .. ": kissed" .. (key and " (inside a key press)" or ""))
+    noteKiss(now)
     C_ChatInfo.PerformEmote("KISS", nil, true) -- no name: the target, as /kiss does; true: no "not while moving" error
     again(KISS_GAP)
 end
@@ -1085,7 +1135,8 @@ local function status()
         print(PREFIX .. "talk: " .. (ns.TalkOn() and "on - where an NPC has one plain thing to say and no quest waiting, it is "
             .. "said for you, page after page (never inside a dungeon or raid)" or "off - what you say to an NPC is yours") .. ".")
         print(PREFIX .. "kiss: " .. (ns.KissOn() and "on - a Winter Reveler you target gets a /kiss while you have no Mistletoe debuff"
-            or "off - kissing Winter Revelers is yours") .. ".")
+            or "off - kissing Winter Revelers is yours")
+            .. (ns.KissOn() and ns.DoubleOn() and "; a second one you target is kissed at once" or "") .. ".")
     else
         print(PREFIX .. "off - every quest window is yours.")
     end
@@ -1111,7 +1162,7 @@ local function showLog()
 end
 
 local function slash(text)
-    local word, value = string.match(string.lower(text or ""), "^%s*(%S*)%s*(%S*)")
+    local word, value, more = string.match(string.lower(text or ""), "^%s*(%S*)%s*(%S*)%s*(%S*)")
     if word == "on" or word == "off" then
         db().enabled = word == "on"
         status()
@@ -1127,6 +1178,17 @@ local function slash(text)
         end
         print(PREFIX .. "talk: " .. (ns.TalkOn() and "on" or "off") .. ". " .. GOLD .. "/akft talk on" .. R .. " or "
             .. GOLD .. "off" .. R .. ".")
+    elseif word == "kiss" and value == "double" then
+        if more == "on" or more == "off" then
+            db().kissDouble = more == "on"
+        end
+        print(PREFIX .. "kiss double: " .. (ns.DoubleOn() and "on - target a second Winter Reveler before the Mistletoe comes (a good "
+            .. "second) and it is kissed at once, for a second gift" or "off") .. ". " .. GOLD .. "/akft kiss double on" .. R .. " or "
+            .. GOLD .. "off" .. R .. ".")
+        if ns.DoubleOn() then
+            print(PREFIX .. "know before you use it: according to the Warcraft wiki, Blizzard once called this an exploit and "
+                .. "warned of account penalties. The risk is yours.")
+        end
     elseif word == "kiss" then
         if value == "on" or value == "off" then
             db().kiss = value == "on"
